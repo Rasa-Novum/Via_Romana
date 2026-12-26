@@ -1,0 +1,22 @@
+allprojects { p ->
+    if (p.path.count(':') != 1 || !(p.name ==~ /[0-9].*-(fabric|forge|neoforge)/)) return
+    def smokeDirectory = p.rootProject.layout.buildDirectory.dir("network-smoke/${p.name}").get().asFile
+    p.afterEvaluate {
+        def loom = p.extensions.findByName('loom')
+        if (loom != null) {
+            loom.runs.named('server') {
+                runDir(p.projectDir.toPath().relativize(smokeDirectory.toPath()).toString().replace('\\', '/'))
+                programArg('--initSettings')
+                programArg('--nogui')
+            }
+        }
+        def moddev = p.extensions.findByName('neoForge') ?: p.extensions.findByName('legacyForge')
+        if (moddev != null) {
+            moddev.runs.named('server') {
+                gameDirectory.set(smokeDirectory)
+                programArguments.addAll('--initSettings', '--nogui')
+            }
+        }
+        p.tasks.named('runServer') { doFirst { smokeDirectory.mkdirs() } }
+    }
+}

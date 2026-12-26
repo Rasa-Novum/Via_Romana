@@ -1,0 +1,11 @@
+{
+  "vertex": "cartography:map_path",
+  "fragment": "cartography:map_path",
+  "attributes": [ "Position", "UV0", "Color" ],
+  "samplers": [],
+  "uniforms": [
+    { "name": "ViewSize", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] },
+    { "name": "Radius", "type": "float", "count": 1, "values": [ 1.0 ] },
+    { "name": "Clearance", "type": "float", "count": 1, "values": [ -1.0 ] }
+  ]
+}

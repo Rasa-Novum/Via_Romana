@@ -3,25 +3,25 @@ package net.rasanovum.viaromana.loaders.neoforge;
 //? if neoforge {
 /*import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.rasanovum.rosetta.registry.RegistrationContext;
 import net.rasanovum.viaromana.ViaRomana;
-import net.rasanovum.viaromana.init.BlockInit;
-import net.rasanovum.viaromana.init.EffectInit;
-import net.rasanovum.viaromana.init.ItemInit;
 import net.rasanovum.viaromana.init.StatInit;
-import net.rasanovum.viaromana.network.PacketRegistration;
 
 @Mod(ViaRomana.MODID)
-public class NeoForgeMain {
+public final class NeoForgeMain {
     public NeoForgeMain(IEventBus modEventBus) {
-        ViaRomana.initialize();
-        new PacketRegistration().initCommon();
-        EffectInit.MOB_EFFECTS.register(modEventBus);
-        BlockInit.BLOCKS.register(modEventBus);
-        BlockInit.ITEMS.register(modEventBus);
-        ItemInit.ITEMS.register(modEventBus);
-        StatInit.register(modEventBus);
-        modEventBus.addListener(ItemInit::onBuildContents);
-        modEventBus.addListener(StatInit::onCommonSetup);
+        //? if >=26.1
+        /^ViaRomana.bootstrap(RegistrationContext.create(modEventBus), false, false);^/
+        //? if <26.1
+        ViaRomana.bootstrap(RegistrationContext.create(modEventBus), true, false);
+        modEventBus.addListener(NeoForgeMain::onCommonSetup);
+    }
+
+    private static void onCommonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(StatInit::initialize);
+        //? if >=26.1
+        /^event.enqueueWork(ViaRomana::initializeConfig);^/
     }
 }
 *///?}

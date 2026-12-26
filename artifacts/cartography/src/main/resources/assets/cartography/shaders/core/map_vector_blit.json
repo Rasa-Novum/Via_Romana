@@ -1,0 +1,11 @@
+{
+  "vertex": "cartography:map_blit",
+  "fragment": "cartography:map_vector_blit",
+  "attributes": ["Position", "UV0"],
+  "blend": {"func":"add","srcrgb":"src_alpha","dstrgb":"one_minus_src_alpha","srcalpha":"one","dstalpha":"one_minus_src_alpha"},
+  "samplers": [{"name":"Sampler0"}],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}
+  ]
+}

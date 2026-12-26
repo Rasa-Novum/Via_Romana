@@ -1,91 +1,84 @@
 package net.rasanovum.viaromana.mixins;
 
-import net.minecraft.nbt.NbtIo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
+import net.minecraft.server.commands.EffectCommands;
 import net.minecraft.core.Holder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.rasanovum.viaromana.util.EffectUtils;
 
+import java.util.Map;
+
 @Mixin(LivingEntity.class)
 public abstract class PreventFatigueRemovalMixin {
-    @Unique
-    private MobEffectInstance viaRomana$storedFatigueEffect = null;
-
-    @Inject(method = "removeEffect", at = @At("HEAD"), cancellable = true)
+    @Shadow
+    @Final
     //? if <1.21 {
-    /*private void viaRomana$preventNonCommandRemoval(MobEffect effect, CallbackInfoReturnable<Boolean> cir) {
-        if (effect == EffectUtils.getEffect("travellers_fatigue")) {
+    /*private Map<MobEffect, MobEffectInstance> activeEffects;
     *///?} else {
-    private void viaRomana$preventNonCommandRemoval(Holder<MobEffect> effect, CallbackInfoReturnable<Boolean> cir) {
-        Holder<MobEffect> fatigueEffect = EffectUtils.getEffect("travellers_fatigue");
+    private Map<Holder<MobEffect>, MobEffectInstance> activeEffects;
+    //?}
+
+    @Unique
+    private MobEffectInstance viaromana_storedFatigueEffect = null;
+
+    @Inject(method = "removeEffectNoUpdate", at = @At("HEAD"), cancellable = true)
+    //? if <1.21 {
+    /*private void viaromana_preventNonCommandRemoval(MobEffect effect, CallbackInfoReturnable<MobEffectInstance> cir) {
+        if (effect == EffectUtils.travellersFatigue()) {
+    *///?} else {
+    private void viaromana_preventNonCommandRemoval(Holder<MobEffect> effect, CallbackInfoReturnable<MobEffectInstance> cir) {
+        Holder<MobEffect> fatigueEffect = EffectUtils.travellersFatigue();
         if (fatigueEffect != null && effect.value() == fatigueEffect.value()) {
             //?}
-            StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-            for (StackTraceElement element : stackTrace) {
-                String className = element.getClassName();
-                String methodName = element.getMethodName();
-                if (className.contains("command") || className.contains("Command") ||
-                        className.contains("commands") || className.contains("Commands") ||
-                        methodName.contains("command") || methodName.contains("execute") ||
-                        className.contains("net.minecraft.server.commands") ||
-                        className.contains("brigadier")) {
-                    return;
-                }
+            LivingEntity self = (LivingEntity) (Object) this;
+            if (!self.level().isClientSide() && !viaromana$isCommandInvocation()) {
+                cir.setReturnValue(null);
             }
-            cir.setReturnValue(false);
         }
     }
 
-    @Inject(method = "removeAllEffects", at = @At("HEAD"))
-    private void viaRomana$storeFatigueEffect(CallbackInfoReturnable<Boolean> cir) {
+    @Inject(method = "removeAllEffects", at = @At("HEAD"), cancellable = true)
+    private void viaromana_storeFatigueEffect(CallbackInfoReturnable<Boolean> cir) {
+        viaromana_storedFatigueEffect = null;
         LivingEntity self = (LivingEntity) (Object) this;
-        //? if <1.21 {
-        /*MobEffectInstance fatigueEffect = self.getEffect(EffectUtils.getEffect("travellers_fatigue"));
-         *///?} else {
-        MobEffectInstance fatigueEffect = self.getEffect(EffectUtils.getEffect("travellers_fatigue"));
-        //?}
-
-        if (fatigueEffect != null) {
-            StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-            for (StackTraceElement element : stackTrace) {
-                String className = element.getClassName();
-                String methodName = element.getMethodName();
-                if (className.contains("command") || className.contains("Command") ||
-                        className.contains("commands") || className.contains("Commands") ||
-                        methodName.contains("command") || methodName.contains("execute") ||
-                        className.contains("net.minecraft.server.commands") ||
-                        className.contains("brigadier")) {
-                    return;
-                }
+        if (self.level().isClientSide()) {
+            return;
+        }
+        MobEffectInstance fatigueEffect = EffectUtils.getTravellersFatigue(self);
+        if (fatigueEffect != null && !viaromana$isCommandInvocation()) {
+            if (activeEffects.size() == 1) {
+                cir.setReturnValue(false);
+                return;
             }
-
-            viaRomana$storedFatigueEffect = new MobEffectInstance(
-                    fatigueEffect.getEffect(),
-                    fatigueEffect.getDuration(),
-                    fatigueEffect.getAmplifier(),
-                    fatigueEffect.isAmbient(),
-                    fatigueEffect.isVisible()
-            );
+            viaromana_storedFatigueEffect = activeEffects.remove(fatigueEffect.getEffect());
         }
     }
 
     @Inject(method = "removeAllEffects", at = @At("RETURN"))
-    private void viaRomana$restoreTravellerFatigue(CallbackInfoReturnable<Boolean> cir) {
-        LivingEntity self = (LivingEntity) (Object) this;
-        //? if <1.21 {
-        /*if (cir.getReturnValue() && viaRomana$storedFatigueEffect != null && !self.hasEffect(EffectUtils.getEffect("travellers_fatigue"))) {
-         *///?} else {
-        if (cir.getReturnValue() && viaRomana$storedFatigueEffect != null && !self.hasEffect(EffectUtils.getEffect("travellers_fatigue"))) {
-            //?}
-            self.addEffect(viaRomana$storedFatigueEffect);
-            viaRomana$storedFatigueEffect = null;
+    private void viaromana_restoreTravellerFatigue(CallbackInfoReturnable<Boolean> cir) {
+        MobEffectInstance storedFatigue = viaromana_storedFatigueEffect;
+        viaromana_storedFatigueEffect = null;
+        if (storedFatigue != null) {
+            activeEffects.put(storedFatigue.getEffect(), storedFatigue);
         }
+    }
+
+    @Unique
+    private static boolean viaromana$isCommandInvocation() {
+        for (StackTraceElement element : Thread.currentThread().getStackTrace()) {
+            if (element.getClassName().equals(EffectCommands.class.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

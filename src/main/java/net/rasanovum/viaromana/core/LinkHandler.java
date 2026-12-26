@@ -1,184 +1,160 @@
 package net.rasanovum.viaromana.core;
 
-import net.rasanovum.viaromana.CommonConfig;
-import net.rasanovum.viaromana.path.PathGraph;
-import net.rasanovum.viaromana.storage.path.PathDataManager;
-import net.rasanovum.viaromana.integration.IntegrationManager;
-import net.rasanovum.viaromana.ViaRomana;
-import net.rasanovum.viaromana.tags.TagGenerator;
-import net.rasanovum.viaromana.util.PathSyncUtils;
-import net.rasanovum.viaromana.util.VersionUtils;
-import net.rasanovum.viaromana.path.Node;
-import net.rasanovum.viaromana.client.data.ClientPathData;
-import net.minecraft.server.level.ServerLevel;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.Optional;
-import java.util.UUID;
+import net.rasanovum.rosetta.util.EntityCompat;
+import net.rasanovum.viaromana.ViaRomanaPermissions;
+import net.rasanovum.viaromana.api.graph.DestinationEvents;
+import net.rasanovum.viaromana.api.group.GroupApi;
+import net.rasanovum.viaromana.api.group.Group;
+import net.rasanovum.viaromana.group.GroupPermissions;
+import net.rasanovum.viaromana.group.GroupRegistry;
+import net.rasanovum.viaromana.group.GroupStore;
+import net.rasanovum.viaromana.network.ServerRequestValidator;
+import net.rasanovum.viaromana.path.DestinationMetadata;
+import net.rasanovum.viaromana.path.DestinationSettings;
+import net.rasanovum.viaromana.path.LinkRequest;
+import net.rasanovum.viaromana.path.Node;
+import net.rasanovum.viaromana.path.PathGraph;
+import net.rasanovum.viaromana.path.PathNetwork;
+import net.rasanovum.viaromana.tags.TagGenerator;
+import net.rasanovum.viaromana.util.PathUtils;
 
 public class LinkHandler {
-    public record LinkData(BlockPos signPos, BlockPos nodePos, Node.LinkType linkType, Node.Icon icon, String destinationName, UUID owner) {}
-
-    /**
-     * Checks if a given block position is a sign block based on the warp_block tag.
-     */
     public static boolean isSignBlock(LevelAccessor world, BlockPos blockPos) {
-        BlockState targetBlock = world.getBlockState(blockPos);
-        return targetBlock.is(TagGenerator.WARP_BLOCK_TAG);
+        return world.getBlockState(blockPos).is(TagGenerator.WARP_BLOCK_TAG);
     }
 
-    /**
-     * Gets the appropriate PathGraph for the given level.
-     * On client side, uses ClientPathData. On server side, uses PathDataManager.
-     */
-    private static PathGraph getPathGraph(LevelAccessor level) {
-        if (level instanceof Level levelInstance) {
-            if (levelInstance.isClientSide()) {
-                ClientPathData clientData = ClientPathData.getInstance();
-                return clientData.hasValidData() ? clientData.getGraph(levelInstance.dimension()) : null;
-            } else {
-                if (levelInstance instanceof ServerLevel serverLevel) {
-                    return PathGraph.getInstance(serverLevel);
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Links a sign to a specific node in the path graph
-     * @return true if successful, false if the node already has a sign or doesn't exist
-     */
-    @SuppressWarnings("deprecation")
-    public static boolean linkSignToNode(ServerLevel level, LinkData linkData) {
-        if (!level.hasChunkAt(linkData.signPos())) {
-            level.getChunk(linkData.signPos());
-        }
-
-        if (!isSignBlock(level, linkData.signPos())) {
-            ViaRomana.LOGGER.warn("linkSignToNode: Sign block entity not found at {} or chunk not loaded.", linkData.signPos());
-            return false;
-        }
-
-        PathGraph graph = PathGraph.getInstance(level);
-        Optional<Node> nodeOpt = graph.getNodeAt(linkData.nodePos());
-
-        if (nodeOpt.isEmpty()) {
-            ViaRomana.LOGGER.warn("linkSignToNode: Node not found at {}", linkData.nodePos());
-            return false;
-        }
-
-        Node node = nodeOpt.get();
-
-        graph.linkSignToNode(linkData.nodePos(), linkData.signPos(), linkData.linkType(), linkData.owner());
-        node.setDestinationName(linkData.destinationName());
-        node.setDestinationIcon(linkData.icon());
-
-        PathDataManager.markDirty(level);
-        PathSyncUtils.syncPathGraphToAllPlayers(level);
-
-        IntegrationManager.addDestination(level, node);
+    public static boolean linkSignToNode(ServerLevel level, ServerPlayer player, LinkRequest linkData) {
+        PathGraph graph = PathNetwork.TYPE.server(level);
+        DestinationEvents.Change change = prepareLink(level, player, graph, linkData, Set.of());
+        if (change == null || !graph.setDestination(change.node(), change.current())) return false;
+        DestinationEvents.changed(change);
         return true;
     }
-    
-    /**
-     * Unlinks a sign from its associated node
-     */
-    public static void unlinkSignFromNode(ServerLevel level, BlockPos signPos) {
-        if (!isSignBlock(level, signPos)) return;
-        
-        PathGraph graph = PathGraph.getInstance(level);
-        
-        Optional<Node> nodeOpt = graph.getNodeBySignPos(signPos);
-        if (nodeOpt.isPresent()) {
-            Node node = nodeOpt.get();
-            graph.removeSignLink(signPos);
-            PathDataManager.markDirty(level);
-            
-            PathSyncUtils.syncPathGraphToAllPlayers(level);
-            
-            IntegrationManager.removeDestination(level, node);
-        }
 
+    public static boolean withinLinkRange(BlockPos node, BlockPos sign) {
+        double range = PathUtils.linkRange();
+        return node.distSqr(sign) <= range * range;
     }
-    
-    /**
-     * Handles sign destruction - removes link from node
-     */
-    public static void handleSignDestruction(ServerLevel level, BlockPos signPos) {
-        PathGraph graph = PathGraph.getInstance(level);
-        Optional<Node> node = getLinkedNode(level, signPos);
-        if (node.isPresent()) {
-            Node linkedNode = node.get();
-            if (linkedNode.getSignPos().isPresent() && linkedNode.getSignPos().get() == signPos.asLong()) {
-                graph.removeSignLink(signPos);
-                PathDataManager.markDirty(level);
-                
-                PathSyncUtils.syncPathGraphToAllPlayers(level);
-                
-                IntegrationManager.removeDestination(level, linkedNode);
+
+    /** Only chart commits can rely on earlier server-verified sign visits. */
+    public static DestinationEvents.Change prepareLink(ServerLevel level, ServerPlayer player,
+            PathGraph graph, LinkRequest linkData, Set<Long> samples) {
+        if (linkData == null || !linkData.settings().linkType().selectable()) return null;
+        long position = linkData.nodePos().asLong();
+        if (!samples.contains(position) && graph.node(position).isEmpty()) return null;
+        boolean observed = !samples.isEmpty() && ServerRequestValidator.visitedSign(
+                player, linkData.signPos(), linkData.nodePos());
+        DestinationMetadata previous = graph.getDestination(position).orElse(null);
+        if (previous != null && previous.signPos() != linkData.signPos().asLong()) return null;
+        if (previous == null && !withinLinkRange(linkData.nodePos(), linkData.signPos())) return null;
+        if (!canEditDestination(player, graph, position)
+                || (!observed && !ServerRequestValidator.canInteract(player, linkData.signPos()))
+                || (level.hasChunkAt(linkData.signPos()) && !isSignBlock(level, linkData.signPos()))) return null;
+
+        DestinationSettings settings = resolveGroupSettings(level, player, linkData, previous);
+        if (settings == null) return null;
+        UUID owner = settings.linkType().requiresOwner() ? player.getUUID() : null;
+        String name = ServerRequestValidator.sanitizeName(settings.name(), 64);
+        DestinationMetadata current = new DestinationMetadata(linkData.signPos().asLong(), owner, settings.withName(name));
+        return new DestinationEvents.Change(level, player, position, previous, current);
+    }
+
+    private static DestinationSettings resolveGroupSettings(ServerLevel level, ServerPlayer player,
+            LinkRequest linkData, DestinationMetadata previous) {
+        DestinationSettings settings = linkData.settings();
+        GroupRegistry registry = GroupStore.server(level);
+
+        GroupApi.Assignment assignment =
+                GroupApi.resolveAssignment(level, player, linkData.signPos(), linkData.nodePos());
+        if (assignment.mode() == GroupApi.Assignment.Mode.ENFORCE && assignment.groupId() != null) {
+            Group enforced = registry.get(assignment.groupId()).orElse(null);
+            if (enforced != null) {
+                settings = settings.withGroup(new DestinationSettings.GroupRef(enforced.id(), enforced.name()));
             }
         }
+
+        DestinationSettings.GroupRef requested = settings.group();
+        if (requested == null) return settings;
+        Group group = registry.get(requested.id()).orElse(null);
+        if (group == null) return settings.withGroup(null);
+
+        UUID previousGroupId = previous == null || previous.settings().group() == null
+                ? null
+                : previous.settings().group().id();
+        if (!Objects.equals(previousGroupId, group.id())) {
+            GroupPermissions.Decision decision = GroupPermissions.check(
+                    level, player, registry, GroupApi.Action.ATTACH_DESTINATION, group, null);
+            if (!decision.allowed()) {
+                if (decision.reason() != null && player != null) {
+                    EntityCompat.displayClientMessage(player, decision.reason(), true);
+                }
+                return null;
+            }
+        }
+        return settings.withGroup(new DestinationSettings.GroupRef(group.id(), group.name()));
     }
 
-    /**
-     * Checks if a sign is linked to a path node (works on both client and server).
-     */
+    public static void unlinkSignFromNode(ServerLevel level, ServerPlayer player, BlockPos signPos) {
+        if (!ServerRequestValidator.canInteract(player, signPos) || !isSignBlock(level, signPos)) return;
+
+        unlink(level, player, signPos);
+    }
+
+    /** An unloaded sign is insufficient evidence to remove a link. */
+    public static boolean pruneIfAir(ServerLevel level, DestinationMetadata metadata) {
+        if (metadata == null) return false;
+        BlockPos signPos = BlockPos.of(metadata.signPos());
+        if (!level.hasChunkAt(signPos) || isSignBlock(level, signPos)) return false;
+        handleSignDestruction(level, signPos);
+        return true;
+    }
+
+    public static void handleSignDestruction(ServerLevel level, BlockPos signPos) {
+        unlink(level, null, signPos);
+    }
+
+    private static void unlink(ServerLevel level, ServerPlayer player, BlockPos signPos) {
+        PathGraph graph = PathNetwork.TYPE.server(level);
+        graph.getNodeBySignPos(signPos).ifPresent(node -> {
+            if (player != null && !canEditDestination(player, graph, node.getPos())) return;
+            DestinationMetadata previous = graph.getDestination(node.getPos()).orElse(null);
+            if (previous == null || previous.signPos() != signPos.asLong()) return;
+            graph.setRecord(node.getPos(), PathNetwork.DESTINATION, null);
+            DestinationEvents.changed(new DestinationEvents.Change(level, player, node.getPos(), previous, null));
+        });
+    }
+
     public static boolean isSignLinked(LevelAccessor world, BlockPos signPos) {
-        return getLinkedNode(world, signPos).isPresent();
+        return world instanceof Level level
+                && PathNetwork.TYPE.get(level).getNodeBySignPos(signPos).isPresent();
     }
 
-    /**
-     * Gets the node linked to a sign at the given position (works on both client and server).
-     */
-    public static Optional<Node> getLinkedNode(LevelAccessor level, BlockPos signPos) {
-//        if (!isSignBlock(level, signPos)) return Optional.empty(); // Disabled as ServerLevelMixin runs after sign is destroyed
-
-        PathGraph graph = getPathGraph(level);
-        if (graph == null) return Optional.empty();
-        
-        return graph.getNodeBySignPos(signPos);
+    public static boolean canEditDestination(Player player, PathGraph graph, long nodePos) {
+        if (!ViaRomanaPermissions.has(player, ViaRomanaPermissions.LINK) || !graph.canEditNode(player, nodePos)) return false;
+        return graph.getDestination(nodePos)
+                .map(meta -> meta.isAccessibleBy(player.getUUID()))
+                .orElse(true);
     }
 
-    /**
-     * Checks if a player has access to a node.
-     */
-    public static boolean hasAccess(Entity player, Node node) {
-        UUID playerUuid = player.getUUID();
-        if (node == null) return false;
-        if (node.getPrivateOwner().isEmpty()) return true;
-        return playerUuid.equals(node.getPrivateOwner().get());
-    }
-
-    /**
-     * Gets the LinkData for a sign at the given position (works on both client and server).
-     */
-    public static Optional<LinkData> getLinkData(LevelAccessor level, BlockPos signPos) {
-        Optional<Node> nodeOpt = getLinkedNode(level, signPos);
-        if (nodeOpt.isPresent()) {
-            Node node = nodeOpt.get();
-            return Optional.of(new LinkData(
-                signPos,
-                node.getBlockPos(),
-                node.getLinkType(),
-                node.getDestinationIcon().orElse(Node.Icon.SIGNPOST),
-                node.getDestinationName().orElse("Travel Destination"),
-                node.getPrivateOwner().orElse(null)
-            ));
-        }
-
-        // If no permanent link and on client, check temporary data
-        if (level instanceof Level levelInstance && levelInstance.isClientSide()) {
-            ClientPathData clientData = ClientPathData.getInstance();
-            return clientData.getTemporarySignLink(signPos);
-        }
-
-        return Optional.empty();
+    public static Optional<LinkRequest> getLinkRequest(LevelAccessor level, BlockPos signPos) {
+        if (!(level instanceof Level l)) return Optional.empty();
+        PathGraph graph = PathNetwork.TYPE.get(l);
+        Optional<LinkRequest> linkData = graph.getNodeBySignPos(signPos)
+                .flatMap(node -> graph.getDestination(node.getPos())
+                        .map(meta -> new LinkRequest(signPos, node.getBlockPos(), meta.settings())));
+        return l.isClientSide()
+                ? linkData.or(() -> net.rasanovum.viaromana.client.data.ClientGraphContext.getInstance()
+                        .getCharting().getLinkForSign(signPos))
+                : linkData;
     }
 }

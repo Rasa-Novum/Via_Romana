@@ -18,11 +18,11 @@
   "message.via_romana.too_far_from_node_message": "Te ver van het pad",
   "message.via_romana.low_quality_message": "Regio onderontwikkeld",
   "message.via_romana.has_fatigue": "Snel reizen niet mogelijk tijdens reismoeheid",
+  "message.via_romana.cannot_warp": "Snel reizen is nu niet mogelijk",
   "message.via_romana.cannot_warp_when_recording": "Snel reizen niet mogelijk tijdens uitstippelen",
   "message.via_romana.entity_not_allowed": "Snel reizen niet mogelijk met huidige entiteit",
   "message.via_romana.unsafe": "Je kunt nu niet snelreizen: de bestemming is onveilig.",
 
-  "gui.viaromana.player_marker": "U bent hier",
   "gui.viaromana.warp_block": "Warpblok",
   "gui.viaromana.warp_block.title": "Warpblok",
   "gui.viaromana.edit_destination": "Bestemming bewerken",
@@ -51,7 +51,6 @@
   "gui.viaromana.nearby_node_selected": "Dichtbijzijnd Knooppunt Geselecteerd",
   "gui.viaromana.charting_in_progress": "Uitstippelen...",
   "gui.viaromana.charting_map": "Kaart Uitstippelen",
-  "gui.viaromana.sever_path_confirmation": "Weet je zeker dat je het pad wilt verbreken?",
   "gui.viaromana.delete_branch_confirmation": "Weet je zeker dat je alle gekoppelde knooppunten wilt verwijderen?",
   "gui.viaromana.sever_path_tooltip": "Verbreekt het pad bij het dichtstbijzijnde knooppunt.",
   "gui.viaromana.sever_path_disabled_charting": "Pad verbreken is niet mogelijk tijdens het uitstippelen",
@@ -74,8 +73,6 @@
   "gui.viaromana.exit_tutorial_button": "Terug",
   "gui.viaromana.exit_tutorial_tooltip": "Terug naar uitstippelscherm",
   "gui.viaromana.confirm_button": "Bevestigen",
-  "gui.viaromana.approve_severing": "Verbreken bevestigen",
-  "gui.viaromana.cancel_severing": "Verbreken annuleren",
   "gui.viaromana.approve_deleting": "Verwijderen bevestigen",
   "gui.viaromana.cancel_deleting": "Verwijderen annuleren",
   "gui.viaromana.tutorial_title": "Tutorial",
@@ -92,6 +89,10 @@
   "gui.viaromana.tutorial_page_8": "Het verwijderen van een tak verwijdert alle knooppunten tot aan het dichtstbijzijnde eindpunt of kruispunt",
 
   "via_romana.midnightconfig.title": "Via Romana Configuratie",
+  "via_romana.midnightconfig.immersive_transport.tooltip": "Loop automatisch over het pad in plaats van te teleporteren.",
+  "via_romana.midnightconfig.path_speed_boost.tooltip": "Snelheidsbonus in de buurt van paden, als percentage.",
+  "via_romana.midnightconfig.category.travel": "Reizen",
+  "via_romana.midnightconfig.travel_footer": "• Kijk op het tabblad 'Visuele effecten' voor effecten bij het teleporteren.",
 
   "via_romana.midnightconfig.category.variables": "Servervariabelen",
   "via_romana.midnightconfig.category.management": "Serverbeheer",
@@ -110,22 +111,12 @@
   "via_romana.midnightconfig.node_utility_distance.tooltip": "De afstand (in blokken) waarbinnen het dichtstbijzijnde knooppunt wordt geselecteerd voor acties zoals koppelen, verbreken en verwijderen.",
   "via_romana.midnightconfig.path_quality_threshold": "Padkwaliteitsdrempel",
   "via_romana.midnightconfig.path_quality_threshold.tooltip": "Minimaal percentage geldige padblokken dat aanwezig moet zijn tussen twee knooppunten.",
-  "via_romana.midnightconfig.travel_fatigue_cooldown": "Reismoeheid-afkoeltijd",
-  "via_romana.midnightconfig.travel_fatigue_cooldown.tooltip": "Afkoeltijd (in ticks) voordat een speler opnieuw snel kan reizen.",
   "via_romana.midnightconfig.fog_of_war_distance": "Fog-of-War-afstand",
   "via_romana.midnightconfig.fog_of_war_distance.tooltip": "Straal (in chunks) rond verkende gebieden die op de kaart zichtbaar zijn.",
   "via_romana.midnightconfig.spline_animation_speed": "Map Path Animation Speed",
   "via_romana.midnightconfig.spline_animation_speed.tooltip": "The speed at which the teleport screen path animates (this will impact performance).",
-  "via_romana.midnightconfig.maximum_map_dimension": "Maximale Kaartafmeting",
-  "via_romana.midnightconfig.maximum_map_dimension.tooltip": "De maximale afmeting (in blokken) van de gegenereerde kaarttextuur.",
   "via_romana.midnightconfig.map_refresh_interval": "Kaartverversingsinterval",
   "via_romana.midnightconfig.map_refresh_interval.tooltip": "Het interval (in seconden) om gerenderde kaarten te verversen.",
-  "via_romana.midnightconfig.map_save_interval": "Kaartopslaginterval",
-  "via_romana.midnightconfig.map_save_interval.tooltip": "Het interval (in minuten) om de kaartcache op schijf op te slaan.",
-  "via_romana.midnightconfig.enable_surveyor_landmark": "Landmark via Surveyor Inschakelen",
-  "via_romana.midnightconfig.enable_surveyor_landmark.tooltip": "Voegt bestemmingen toe als landmark via Surveyor.",
-  "via_romana.midnightconfig.enable_surveyor_landmark_coloring": "Kleur verbonden bestemmingen",
-  "via_romana.midnightconfig.enable_surveyor_landmark_coloring.tooltip": "Kleurt alle landmarks in hetzelfde netwerk in dezelfde kleur om verbindingen aan te geven.",
 
   "via_romana.midnightconfig.invalid_entities": "Ongeldige Entiteiten",
   "via_romana.midnightconfig.invalid_entities.tooltip": "Lijst van entiteit-IDs waarvoor snel reizen is uitgeschakeld.",
@@ -142,6 +133,6 @@
   "via_romana.midnightconfig.warp_block_tags": "Warpblok-tags",
   "via_romana.midnightconfig.warp_block_tags.tooltip": "Lijst met blok-tags die als warpblok kunnen fungeren.",
 
-  "via_romana.midnightconfig.invalid_block_overlay_opacity": "Ongeldige blok-overlaydoorzichtigheid",
-  "via_romana.midnightconfig.invalid_block_overlay_opacity.tooltip": "Markeert blokken die niet meetellen als geldige infrastructuur voor uitstippelen. Stel in op 0 om uit te schakelen."
+
+  "gui.viaromana.teleport_map.title": "Teleportnetwerk"
 }

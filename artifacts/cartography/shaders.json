@@ -1,0 +1,122 @@
+{
+  "sourceDirectory": "artifacts/cartography/src/main/resources",
+  "shaders": {
+    "assets/cartography/shaders/core/map_path_pipeline.vsh": {
+      "inputs": {
+        "Position": 0,
+        "UV0": 1,
+        "Color": 2
+      },
+      "outputs": {
+        "linePosition": 0,
+        "halfLength": 1,
+        "dashData": 2
+      }
+    },
+    "assets/cartography/shaders/core/map_path_pipeline.fsh": {
+      "inputs": {
+        "linePosition": 0,
+        "halfLength": 1,
+        "dashData": 2
+      },
+      "outputs": {
+        "fragColor": 0
+      },
+      "vertexShader": "assets/cartography/shaders/core/map_path_pipeline.vsh"
+    },
+    "assets/cartography/shaders/core/map_composite_pipeline.vsh": {
+      "inputs": {
+        "Position": 0,
+        "UV0": 1
+      },
+      "outputs": {
+        "texCoord": 0
+      }
+    },
+    "assets/cartography/shaders/core/map_composite_pipeline.fsh": {
+      "inputs": {
+        "texCoord": 0
+      },
+      "outputs": {
+        "fragColor": 0
+      },
+      "vertexShader": "assets/cartography/shaders/core/map_composite_pipeline.vsh"
+    },
+    "assets/cartography/shaders/core/map_parchment_pipeline.fsh": {
+      "inputs": {
+        "texCoord": 0
+      },
+      "outputs": {
+        "fragColor": 0
+      },
+      "vertexShader": "assets/cartography/shaders/core/map_blit_pipeline.vsh"
+    },
+    "assets/cartography/shaders/core/map_parchment.fsh": {
+      "legacyOnly": true
+    },
+    "assets/cartography/shaders/core/map_path.fsh": {
+      "legacyOnly": true
+    },
+    "assets/cartography/shaders/core/map_composite.fsh": {
+      "legacyOnly": true
+    },
+    "assets/cartography/shaders/core/map_blit_pipeline.vsh": {
+      "inputs": {
+        "Position": 0,
+        "UV0": 1
+      },
+      "outputs": {
+        "texCoord": 0
+      }
+    },
+    "assets/cartography/shaders/core/map_blit_pipeline.fsh": {
+      "inputs": {
+        "texCoord": 0
+      },
+      "outputs": {
+        "fragColor": 0
+      },
+      "vertexShader": "assets/cartography/shaders/core/map_blit_pipeline.vsh"
+    },
+    "assets/cartography/shaders/core/map_blit.fsh": {
+      "legacyOnly": true
+    },
+    "assets/cartography/shaders/core/map_vector_blit.fsh": {
+      "legacyOnly": true
+    },
+    "assets/cartography/shaders/core/map_vector_pipeline.fsh": {
+      "inputs": {
+        "texCoord0": 0,
+        "vertexColor": 1
+      },
+      "outputs": {
+        "fragColor": 0
+      },
+      "vanillaTransforms": true
+    },
+    "assets/cartography/shaders/core/map_vector_offscreen_pipeline.vsh": {
+      "inputs": {
+        "Position": 0,
+        "UV0": 1,
+        "Color": 2
+      },
+      "outputs": {
+        "texCoord0": 0,
+        "vertexColor": 1
+      }
+    },
+    "assets/cartography/shaders/core/map_vector_blit_pipeline.fsh": {
+      "inputs": {
+        "texCoord0": 0,
+        "vertexColor": 1
+      },
+      "outputs": {
+        "fragColor": 0
+      },
+      "vanillaTransforms": true
+    },
+    "assets/cartography/shaders/core/map_vector.fsh": {
+      "legacyOnly": true
+    }
+  }
+}

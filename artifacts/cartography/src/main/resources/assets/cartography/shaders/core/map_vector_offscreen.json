@@ -1,0 +1,8 @@
+{
+  "vertex": "cartography:map_vector_offscreen",
+  "fragment": "cartography:map_vector",
+  "attributes": ["Position", "UV0", "Color"],
+  "blend": {"func":"add","srcrgb":"src_alpha","dstrgb":"one_minus_src_alpha","srcalpha":"one","dstalpha":"one_minus_src_alpha"},
+  "samplers": [],
+  "uniforms": []
+}

@@ -1,0 +1,15 @@
+{
+  "sourceDirectory": "src/main/resources",
+  "shaders": {
+    "assets/via_romana/shaders/core/map_marker.fsh": {
+      "inputs": {
+        "texCoord0": 0,
+        "vertexColor": 1
+      },
+      "outputs": {
+        "fragColor": 0
+      },
+      "vanillaTransforms": true
+    }
+  }
+}

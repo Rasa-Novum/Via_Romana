@@ -17,25 +17,33 @@
 	},
 	"license": "${license}",
 	"icon": "assets/${modId}/icon.png",
-	"accessWidener": "${modId}.accesswidener",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
 			"net.rasanovum.viaromana.loaders.fabric.FabricMain"
 		],
-		"client": [
-			"net.rasanovum.viaromana.loaders.fabric.FabricClientEvents"
+		"journeymap": [
+			"net.rasanovum.viaromana.client.integration.journeymap.JourneyMapViaRomanaPlugin"
 		]
 	},
 	"depends": {
-		"minecraft": ">=${mc}",
+		"minecraft": "${mc}",
 		"fabricloader": ">=${fl}",
 		"fabric-api": ">=${fapi}",
-		"moonlight": "*",
-		"midnightlib": ">=1.9.0",
-		"dataanchor": ">=${dataanchor}"
+		"rosetta_resources": ">=${rosetta_resources}",
+		"rosetta_resources_sync": ">=${rosetta_resources}",
+		"nexus": ">=0.1.0",
+		"cartography": ">=0.1.0",
+    "rosetta_library": ">=${rosetta}", "rosetta_networking": ">=${rosetta}", "rosetta_attachments": ">=${rosetta}",
+		"rosetta_config": ">=${rosetta_config}",
+		"midnightlib": ">=1.9.0"
+	},
+	"custom": {
+		"candlelit.excluded_screens": ["net.rasanovum.viaromana.addons.builtin.destination.teleportmap.TeleportMapScreen"]
 	},
 	"mixins": [
-		"${modId}.mixins.json"
+		"${modId}.mixins.json",
+		"${modId}_xaero.mixins.json",
+		"${modId}_supplementaries.mixins.json"
 	]
 }

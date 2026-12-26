@@ -1,9 +1,10 @@
 modLoader = "javafml"
-loaderVersion = "[46,)"
+loaderVersion = "[${forgeLoader},)"
 license = "${license}"
 issueTrackerURL = "${issues}"
 
 [[mods]]
+credits = "${contributors}"
 modId = "${modId}"
 version = "${version}"
 displayName = "${modName}"
@@ -27,22 +28,76 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${modId}]]
-modId = "moonlight"
-mandatory = true
-versionRange = "*"
-ordering = "NONE"
-side = "BOTH"
-
-[[dependencies.${modId}]]
 modId = "midnightlib"
 mandatory = true
 versionRange = "[1.9.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_library"
+mandatory = true
+versionRange = "[${rosetta},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_config"
+mandatory = true
+versionRange = "[${rosetta_config},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_resources"
+mandatory = true
+versionRange = "[${rosetta_resources},)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${modId}]]
-modId = "dataanchor"
+modId = "rosetta_resources_sync"
 mandatory = true
-versionRange = "[${dataanchor},)"
+versionRange = "[${rosetta_resources},)"
 ordering = "NONE"
 side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "journeymap"
+mandatory = false
+versionRange = "*"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.${modId}]]
+modId = "nexus"
+mandatory = true
+versionRange = "[0.1.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "cartography"
+mandatory = true
+versionRange = "[0.1.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId="rosetta_networking"
+mandatory=true
+versionRange="[${rosetta},)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${modId}]]
+modId="rosetta_attachments"
+mandatory=true
+versionRange="[${rosetta},)"
+ordering="AFTER"
+side="BOTH"
+
+${editSignDependency}
+
+[modproperties.${modId}]
+"candlelit.excluded_screens" = ["net.rasanovum.viaromana.addons.builtin.destination.teleportmap.TeleportMapScreen"]

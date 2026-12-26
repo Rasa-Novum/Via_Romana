@@ -11,12 +11,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.rasanovum.viaromana.ViaRomanaPermissions;
 import net.rasanovum.viaromana.network.packets.OpenWarpBlockScreenS2C;
-import dev.corgitaco.dataanchor.network.broadcast.PacketBroadcaster;
+import net.rasanovum.rosetta.network.RosettaNetwork;
 
-/**
- * Custom warp block that opens a screen when right-clicked, made for modpack developers
- */
 public class WarpBlock extends Block {
     public WarpBlock(BlockBehaviour.Properties properties) {
         super(properties);
@@ -29,8 +27,8 @@ public class WarpBlock extends Block {
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
     //?}
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
-            OpenWarpBlockScreenS2C packet = new OpenWarpBlockScreenS2C(pos);
-            PacketBroadcaster.S2C.sendToPlayer(packet, serverPlayer);
+            if (!ViaRomanaPermissions.has(serverPlayer, ViaRomanaPermissions.LINK)) return InteractionResult.CONSUME;
+            RosettaNetwork.sendToPlayer(new OpenWarpBlockScreenS2C(pos), serverPlayer);
             return InteractionResult.SUCCESS;
         }
         return InteractionResult.CONSUME;

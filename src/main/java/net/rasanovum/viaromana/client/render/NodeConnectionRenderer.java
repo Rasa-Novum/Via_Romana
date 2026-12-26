@@ -2,314 +2,252 @@ package net.rasanovum.viaromana.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import java.util.*;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.rasanovum.viaromana.client.data.ClientPathData;
-import net.rasanovum.viaromana.core.LinkHandler;
-import net.rasanovum.viaromana.path.Node;
-import net.rasanovum.viaromana.path.PathGraph;
-import net.rasanovum.viaromana.util.VersionUtils;
+import net.rasanovum.rosetta.client.render.GeometryBuffers;
+import net.rasanovum.rosetta.util.RegistryCompat;
+import net.rasanovum.viaromana.path.NodeType;
+import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-
-import net.rasanovum.viaromana.core.LinkHandler.LinkData;
-import org.joml.Matrix4f;
-
-/**
- * Renders ribbons between connected path nodes.
- */
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public final class NodeConnectionRenderer {
-    // General Constants
-    private static final double RENDER_DISTANCE = 16.0;
-    private static final double FADE_BUFFER_DISTANCE = 4.0;
-    private static final float RIBBON_FADE_FRACTION = 0.25f;
-    private static final int MIN_SEGMENTS = 4;
-    private static final int MAX_SEGMENTS = 24;
+    private static final ResourceLocation TEXTURE =
+            RegistryCompat.getLocation("via_romana:textures/effect/connection_ribbon.png");
 
-    // Dynamic Path Constants
-    private static final float COHERENCE = 0.6f;
-    private static final float WANDER_AMPLITUDE = 0.5f;
-    private static final float POINT_DENSITY = 0.5f;
-    private static final int SUB_SEGMENTS = 4;
-    private static final float VERTICAL_WANDER_SCALE = 0.4f;
+    private static final Vector3f NORMAL_BUFFER = new Vector3f();
+    private static final Vector3f[] SPINE_BUFFER = new Vector3f[17];
+    private static final Vector3f[] SIDE_PRIMARY_BUFFER = new Vector3f[17];
+    private static final Vector3f[] SIDE_CROSSED_BUFFER = new Vector3f[17];
 
-    private static final ResourceLocation CONNECTION_TEXTURE = VersionUtils.getLocation("via_romana:textures/effect/connection_ribbon.png");
-    private static RenderType getRenderType() {
-        boolean shadersInUse = false;
-        try {
-            Class<?> irisApiClass = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-            Object instance = irisApiClass.getMethod("getInstance").invoke(null);
-            shadersInUse = (Boolean) irisApiClass.getMethod("isShaderPackInUse").invoke(instance);
-        } catch (Exception e) {
-            shadersInUse = false;
+    private static final Vector3f[][] SIDES = {SIDE_PRIMARY_BUFFER, SIDE_CROSSED_BUFFER};
+
+    static {
+        for (int i = 0; i < SPINE_BUFFER.length; i++) {
+            SPINE_BUFFER[i] = new Vector3f();
+            SIDE_PRIMARY_BUFFER[i] = new Vector3f();
+            SIDE_CROSSED_BUFFER[i] = new Vector3f();
         }
-        return shadersInUse ? RenderType.entityTranslucentEmissive(CONNECTION_TEXTURE, true) : RenderType.beaconBeam(CONNECTION_TEXTURE, true);
     }
 
-    // Animation Constants
-    private record RibbonConfig(float baseAlpha, float width, float scrollSpeedSec, float crossAngleRadians, float r, float g, float b, VertexConsumer consumer) {}
-    private record PathData(List<Vec3> points, List<Vec3> tangents) {}
-    
-    private NodeConnectionRenderer() {}
+    private static final float CROSS_ANGLE = (float) Math.toRadians(70.0);
+    private static final float CROSS_COS = Mth.cos(CROSS_ANGLE);
+    private static final float CROSS_SIN = Mth.sin(CROSS_ANGLE);
+    private static final float FADE = 0.1f;
+    private static final float HEIGHT_OFFSET = 0.85f;
+    private static final float MEANDER_WANDER_SCALE = 0.25f;
+    private static final float MEANDER_BOB_SCALE = 0.25f;
+    private static final float MEANDER_FREQUENCY = 4f;
+    private static final float SLITHER_SPEED = 2f;
 
-    public static void renderConnections(PoseStack poseStack, ClientLevel level, Player player, PathGraph graph, float animationTime, MultiBufferSource bufferSource, float globalAlpha) {
-        if (graph == null || graph.nodesView().isEmpty() || globalAlpha <= 0.0f) return;
+    private record Config(float alpha, float width, float speed) {}
 
-        Vec3 playerPos = player.position();
-        double searchRadius = RENDER_DISTANCE + FADE_BUFFER_DISTANCE;
-        
-        List<Node> nearby = ClientPathData.getInstance().getNearbyNodes(BlockPos.containing(playerPos), searchRadius, false);
-        if (nearby.isEmpty()) return;
+    private static final Config DEFAULT_CONFIG = new Config(0.2f, 0.25f, 0.4f);
+    private static final Config PREVIEW_CONFIG = new Config(0.35f, 0.25f, 0.35f);
 
-        PoseStack.Pose pose = poseStack.last();
-        RibbonConfig primaryConfig = new RibbonConfig(0.2f, 0.25f, 0.4f, (float)Math.toRadians(70.0), 1.0f, 1.0f, 1.0f, bufferSource.getBuffer(getRenderType()));
-        RibbonConfig secondaryConfig = new RibbonConfig(0.2f, 0.30f, -0.3f, (float)Math.toRadians(70.0), 1.0f, 1.0f, 1.0f, bufferSource.getBuffer(getRenderType()));
-        RibbonConfig signConfig = new RibbonConfig(0.3f, 0.20f, 0.16f, (float)Math.toRadians(70.0), 1.0f, 1.0f, 1.0f, bufferSource.getBuffer(getRenderType()));
-        RibbonConfig tempSignConfig = new RibbonConfig(0.3f, 0.20f, 0.16f, (float)Math.toRadians(70.0), 0.0f, 1.0f, 0.0f, bufferSource.getBuffer(getRenderType()));
+    public static void render(
+            PoseStack stack,
+            PathSceneManager.RenderContext context,
+            GeometryBuffers buffers,
+            PathSceneManager manager,
+            Frustum frustum) {
+        RenderType ribbonType = PathSceneManager.getRenderType(TEXTURE);
+        VertexConsumer consumer = buffers.getBuffer(ribbonType);
+        PoseStack.Pose lastPose = stack.last();
 
-        for (Node a : nearby) {
-            Vec3 aCenter = Vec3.atCenterOf(BlockPos.of(a.getPos()));
-            if (playerPos.distanceToSqr(aCenter) > searchRadius * searchRadius) continue;
+        for (PathSceneManager.RenderPoint point : manager.getPoints()) {
+            if (point.renderPos == null || point.lifeAlpha <= 0) continue;
 
-            for (long bPacked : a.getConnectedNodes()) {
-                if (bPacked <= a.getPos()) continue;
-                graph.getNodeAt(BlockPos.of(bPacked)).ifPresent(b -> {
-                    Vec3 bCenter = Vec3.atCenterOf(BlockPos.of(b.getPos()));
-                    if (playerPos.distanceToSqr(aCenter.lerp(bCenter, 0.5)) <= searchRadius * searchRadius) {
-                        renderNodeConnection(pose, level, playerPos, animationTime, aCenter, bCenter, primaryConfig, secondaryConfig, globalAlpha);
-                    }
-                });
+            if (point.linkPos != null) {
+                Vec3 end = Vec3.atCenterOf(point.linkPos);
+                draw(lastPose, context, consumer, frustum, point, end, point, DEFAULT_CONFIG);
             }
 
-            a.getSignPos().ifPresent(signPosPacked -> {
-                BlockPos signPos = BlockPos.of(signPosPacked);
-                if (LinkHandler.isSignBlock(level, signPos)) {
-                    Vec3 signCenter = Vec3.atCenterOf(signPos);
-                     if (playerPos.distanceToSqr(aCenter.lerp(signCenter, 0.5)) <= searchRadius * searchRadius) {
-                        renderSignConnection(pose, level, playerPos, animationTime, aCenter, signCenter, signConfig, globalAlpha);
-                    }
-                }
-            });
-        }        
-
-        ClientPathData clientData = ClientPathData.getInstance();
-
-        // Render temporary sign links
-        for (LinkData tempLink : clientData.getTemporaryLinks()) {
-            BlockPos nodePos = tempLink.nodePos();
-            BlockPos signPos = tempLink.signPos();
-            if (LinkHandler.isSignBlock(level, signPos)) {
-                Vec3 nodeCenter = Vec3.atCenterOf(nodePos);
-                Vec3 signCenter = Vec3.atCenterOf(signPos);
-                if (playerPos.distanceToSqr(nodeCenter.lerp(signCenter, 0.5)) <= searchRadius * searchRadius) {
-                    renderSignConnection(pose, level, playerPos, animationTime, nodeCenter, signCenter, tempSignConfig, globalAlpha);
+            for (long neighborPosition : point.connections) {
+                if (neighborPosition <= point.pos.asLong()) continue;
+                PathSceneManager.RenderPoint neighbor = manager.getPoint(neighborPosition);
+                if (neighbor != null && neighbor.renderPos != null && neighbor.lifeAlpha > 0) {
+                    Vec3 end = neighbor.renderPos.add(0, HEIGHT_OFFSET, 0);
+                    boolean preview = point.type == NodeType.CHARTING_PREVIEW || neighbor.type == NodeType.CHARTING_PREVIEW;
+                    draw(lastPose, context, consumer, frustum, point, end, neighbor, preview ? PREVIEW_CONFIG : DEFAULT_CONFIG);
                 }
             }
         }
-
-        // TODO: Render temp nodes with connections
     }
 
-    private static void renderNodeConnection(PoseStack.Pose pose, ClientLevel level, Vec3 playerPos, float animationTime, Vec3 start, Vec3 end, RibbonConfig primary, RibbonConfig secondary, float globalAlpha) {
-        Vec3 clampedStart = new Vec3(start.x, RenderUtil.findSuitableYPosition(level, BlockPos.containing(start), 1.2f), start.z);
-        Vec3 clampedEnd = new Vec3(end.x, RenderUtil.findSuitableYPosition(level, BlockPos.containing(end), 1.2f), end.z);
-
-        double midDist = playerPos.distanceTo(clampedStart.lerp(clampedEnd, 0.5));
-        float alpha1 = NodeRenderer.calculateDistanceAlpha(midDist, primary.baseAlpha()) * globalAlpha;
-        float alpha2 = NodeRenderer.calculateDistanceAlpha(midDist, secondary.baseAlpha()) * globalAlpha;
-
-        if (alpha1 <= 0.01f && alpha2 <= 0.01f) return;
-
-        PathData path = generateWanderingPath(clampedStart, clampedEnd, animationTime);
-
-        if (alpha1 > 0.01f) drawPath(pose, path, animationTime, primary, alpha1);
-        if (alpha2 > 0.01f) drawPath(pose, path, animationTime, secondary, alpha2);
+    private static boolean isVisible(Frustum frustum, Vec3 start, Vec3 end) {
+        if (frustum == null) return true;
+        double minX = Math.min(start.x, end.x) - 1.0;
+        double minY = Math.min(start.y, end.y) - 1.0;
+        double minZ = Math.min(start.z, end.z) - 1.0;
+        double maxX = Math.max(start.x, end.x) + 1.0;
+        double maxY = Math.max(start.y, end.y) + 1.0;
+        double maxZ = Math.max(start.z, end.z) + 1.0;
+        return frustum.isVisible(new AABB(minX, minY, minZ, maxX, maxY, maxZ));
     }
 
-    private static void renderSignConnection(PoseStack.Pose pose, ClientLevel level, Vec3 playerPos, float animationTime, Vec3 start, Vec3 end, RibbonConfig config, float globalAlpha) {
-        Vec3 clampedStart = start.with(Direction.Axis.Y, RenderUtil.findSuitableYPosition(level, BlockPos.containing(start), 1.2f));
-        
-        double midDist = playerPos.distanceTo(clampedStart.lerp(end, 0.5));
-        float alpha = NodeRenderer.calculateDistanceAlpha(midDist, config.baseAlpha()) * globalAlpha;
-        
-        if (alpha <= 0.01f) return;
-        
-        PathData path = generateSimpleArcPath(clampedStart, end, animationTime);
-        drawPath(pose, path, animationTime, config, alpha);
+    private static void draw(PoseStack.Pose pose, PathSceneManager.RenderContext context, VertexConsumer consumer,
+            Frustum frustum, PathSceneManager.RenderPoint start, Vec3 endPos,
+            PathSceneManager.RenderPoint end, Config config) {
+        if (!isVisible(frustum, start.renderPos, endPos)) return;
+        float endAlpha = end.getFinalAlpha();
+        int endColor = end.getColor();
+        Vec3 camera = context.cameraPos();
+        float startX = (float) (start.renderPos.x - camera.x);
+        float startY = (float) (start.renderPos.y - camera.y) + HEIGHT_OFFSET;
+        float startZ = (float) (start.renderPos.z - camera.z);
+        float endX = (float) (endPos.x - camera.x);
+        float endY = (float) (endPos.y - camera.y);
+        float endZ = (float) (endPos.z - camera.z);
+
+        float midX = (startX + endX) * 0.5f;
+        float midY = (startY + endY) * 0.5f;
+        float midZ = (startZ + endZ) * 0.5f;
+        float distance = (float) context.playerPos().distanceTo(camera.add(midX, midY, midZ));
+        float baseAlpha = PathSceneManager.getDistanceAlpha(distance, config.alpha) * context.globalAlpha();
+        if (baseAlpha <= 0.01f) return;
+
+        float dx = endX - startX;
+        float dy = endY - startY;
+        float dz = endZ - startZ;
+        float length = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+        if (length <= 1e-6f) return;
+        int segmentCount = (int) Mth.clamp(length * 2, 4, 16);
+        int vertexCount = segmentCount + 1;
+
+        float time = context.animationTime() * SLITHER_SPEED;
+        long seed = start.pos.asLong() ^ BlockPos.containing(endPos).asLong();
+        float wanderPhase1 = fastRandom(seed, 1);
+        float wanderPhase2 = fastRandom(seed, 2);
+        float bobPhase1 = fastRandom(seed, 3);
+        float bobPhase2 = fastRandom(seed, 4);
+
+        float directionX = dx / length;
+        float directionY = dy / length;
+        float directionZ = dz / length;
+        horizontalPerpendicular(NORMAL_BUFFER, directionX, directionZ, 1);
+        float rightX = NORMAL_BUFFER.x;
+        float rightY = NORMAL_BUFFER.y;
+        float rightZ = NORMAL_BUFFER.z;
+
+        float upX = directionY * rightZ - directionZ * rightY;
+        float upY = directionZ * rightX - directionX * rightZ;
+        float upZ = directionX * rightY - directionY * rightX;
+
+        for (int i = 0; i < vertexCount; i++) {
+            float t = (float) i / segmentCount;
+            float endpointWeight = Mth.sin(t * (float) Math.PI);
+            float wanderOffset = (Mth.sin(t * MEANDER_FREQUENCY + wanderPhase1 + time) * 0.6f
+                            + Mth.sin(t * MEANDER_FREQUENCY * 2f + wanderPhase2 - time * 0.5f) * 0.3f)
+                    * MEANDER_WANDER_SCALE
+                    * endpointWeight;
+            float bobOffset = (Mth.sin(t * (MEANDER_FREQUENCY - 0.5f) + bobPhase1 - time * 1.2f) * 0.5f
+                            + Mth.sin(t * MEANDER_FREQUENCY * 1.75f + bobPhase2 + time) * 0.4f)
+                    * MEANDER_BOB_SCALE
+                    * endpointWeight;
+            SPINE_BUFFER[i].set(
+                    startX + dx * t + rightX * wanderOffset + upX * bobOffset,
+                    startY + dy * t + rightY * wanderOffset + upY * bobOffset,
+                    startZ + dz * t + rightZ * wanderOffset + upZ * bobOffset);
+        }
+
+        for (int i = 0; i < vertexCount; i++) {
+            Vector3f before = SPINE_BUFFER[Math.max(0, i - 1)];
+            Vector3f after = SPINE_BUFFER[Math.min(vertexCount - 1, i + 1)];
+            float tangentX = after.x - before.x;
+            float tangentY = after.y - before.y;
+            float tangentZ = after.z - before.z;
+
+            float tangentLength = Mth.sqrt(tangentX * tangentX + tangentY * tangentY + tangentZ * tangentZ);
+            if (tangentLength <= 1e-6f) return;
+            tangentX /= tangentLength;
+            tangentY /= tangentLength;
+            tangentZ /= tangentLength;
+
+            Vector3f side = SIDE_PRIMARY_BUFFER[i];
+            horizontalPerpendicular(side, tangentX, tangentZ, config.width());
+            rotateCross(SIDE_CROSSED_BUFFER[i], side.x, side.y, side.z, tangentX, tangentY, tangentZ);
+        }
+
+        float vScroll = context.animationTime() * config.speed();
+        int startColor = start.getColor();
+        float startAlpha = start.getFinalAlpha();
+        float startR = RenderUtil.channel(startColor, 16);
+        float startG = RenderUtil.channel(startColor, 8);
+        float startB = RenderUtil.channel(startColor, 0);
+        float endR = RenderUtil.channel(endColor, 16);
+        float endG = RenderUtil.channel(endColor, 8);
+        float endB = RenderUtil.channel(endColor, 0);
+
+        for (int i = 0; i < segmentCount; i++) {
+            float t0 = (float) i / segmentCount;
+            float t1 = (float) (i + 1) / segmentCount;
+            float a0 = baseAlpha * Mth.lerp(t0, startAlpha, endAlpha) * RenderUtil.edgeFade(t0, FADE);
+            float a1 = baseAlpha * Mth.lerp(t1, startAlpha, endAlpha) * RenderUtil.edgeFade(t1, FADE);
+            float r = Mth.lerp(t1, startR, endR);
+            float g = Mth.lerp(t1, startG, endG);
+            float b = Mth.lerp(t1, startB, endB);
+            float v0 = t0 * length * 0.25f;
+            float v1 = t1 * length * 0.25f;
+
+            for (Vector3f[] side : SIDES) {
+                addRibbonQuad(pose, consumer, SPINE_BUFFER[i], SPINE_BUFFER[i + 1],
+                        side[i], side[i + 1], a0, a1, v0 - vScroll, v1 - vScroll, r, g, b);
+            }
+        }
     }
 
-    private static PathData generateWanderingPath(Vec3 start, Vec3 end, float animationTime) {
-        List<Vec3> points = new ArrayList<>();
-        List<Vec3> tangents = new ArrayList<>();
-        Vec3 diff = end.subtract(start);
-        double dist = diff.length();
-        if (dist < 0.01) return new PathData(points, tangents);
-        float effectiveAmp = WANDER_AMPLITUDE * (1 - COHERENCE);
-        if (effectiveAmp <= 0.01f) {
-             float baseArc = (float)(0.25 + 0.15 * Math.min(1.0, dist / 8.0));
-             float pulse = (float)(Math.sin(animationTime * 2.0 + (start.x + start.z) * 0.3) * 0.1); // Use animationTime
-             Vec3 mid = start.add(diff.scale(0.5)).add(0, baseArc + pulse, 0);
-             int segments = (int) Mth.clamp(dist * 6, MIN_SEGMENTS, MAX_SEGMENTS);
-             for (int i = 0; i <= segments; i++) {
-                 float t = (float) i / segments;
-                 points.add(quad(start, mid, end, t));
-                 tangents.add(quadDerivative(start, mid, end, t).normalize());
-             }
+    private static void addRibbonQuad(PoseStack.Pose pose, VertexConsumer consumer,
+            Vector3f p0, Vector3f p1, Vector3f s0, Vector3f s1,
+            float a0, float a1, float v0, float v1, float r, float g, float b) {
+        float dx = p1.x - p0.x;
+        float dy = p1.y - p0.y;
+        float dz = p1.z - p0.z;
+        NORMAL_BUFFER.set(dx, dy, dz).cross(s1.x, s1.y, s1.z);
+        if (NORMAL_BUFFER.lengthSquared() <= 1e-12f) return;
+        NORMAL_BUFFER.normalize();
+        float nx = NORMAL_BUFFER.x;
+        float ny = NORMAL_BUFFER.y;
+        float nz = NORMAL_BUFFER.z;
+
+        RenderUtil.gradientQuad(pose, consumer,
+                p0.x - s0.x, p0.y - s0.y, p0.z - s0.z,
+                p0.x + s0.x, p0.y + s0.y, p0.z + s0.z,
+                p1.x + s1.x, p1.y + s1.y, p1.z + s1.z,
+                p1.x - s1.x, p1.y - s1.y, p1.z - s1.z,
+                r, g, b, a0, a1, v0, v1, nx, ny, nz, true);
+    }
+
+    private static void horizontalPerpendicular(Vector3f dest, float x, float z, float width) {
+        float sideX = -z;
+        float sideZ = x;
+        float length = Mth.sqrt(sideX * sideX + sideZ * sideZ);
+        if (length > 1e-6f) {
+            dest.set((sideX / length) * width, 0, (sideZ / length) * width);
         } else {
-            List<Vec3> controlPoints = generateControlPoints(start, end, effectiveAmp);
-            int numCurveSeg = controlPoints.size() - 1;
-            if (numCurveSeg < 1) return new PathData(points, tangents);
-            for (int i = 0; i < numCurveSeg; i++) {
-                Vec3 p0 = i == 0 ? controlPoints.get(0) : controlPoints.get(i - 1);
-                Vec3 p1 = controlPoints.get(i);
-                Vec3 p2 = controlPoints.get(i + 1);
-                Vec3 p3 = i + 1 == numCurveSeg ? p2 : controlPoints.get(i + 2);
-                for (int j = 0; j < SUB_SEGMENTS; j++) {
-                    float t = (float) j / SUB_SEGMENTS;
-                    points.add(catmullRom(p0, p1, p2, p3, t));
-                    tangents.add(catmullRomDer(p0, p1, p2, p3, t).normalize());
-                }
-            }
-            points.add(controlPoints.get(controlPoints.size() - 1));
-            tangents.add(tangents.get(tangents.size() - 1));
-        }
-        return new PathData(points, tangents);
-    }
-    
-    private static PathData generateSimpleArcPath(Vec3 start, Vec3 end, float animationTime) {
-        List<Vec3> points = new ArrayList<>();
-        List<Vec3> tangents = new ArrayList<>();
-        Vec3 diff = end.subtract(start);
-        double dist = diff.length();
-        if (dist < 0.01) return new PathData(points, tangents);
-        float baseArc = (float)(0.15 + 0.1 * Math.min(1.0, dist / 6.0));
-        float pulse = (float)(Math.sin(animationTime * 3.0 + (start.x + end.z) * 0.5) * 0.05);
-        Vec3 mid = start.add(diff.scale(0.5)).add(0, baseArc + pulse, 0);
-        int segments = (int) Mth.clamp(dist * 4, MIN_SEGMENTS, MAX_SEGMENTS);
-        for (int i = 0; i <= segments; i++) {
-            float t = (float) i / segments;
-            points.add(quad(start, mid, end, t));
-            tangents.add(quadDerivative(start, mid, end, t).normalize());
-        }
-        return new PathData(points, tangents);
-    }
-
-    private static List<Vec3> generateControlPoints(Vec3 start, Vec3 end, float effectiveAmp) {
-        List<Vec3> controlPoints = new ArrayList<>();
-        controlPoints.add(start);
-        Vec3 diff = end.subtract(start);
-        double dist = diff.length();
-        int numInter = (int) (dist * POINT_DENSITY);
-        Vec3 tangent = diff.normalize();
-        Vec3 perp = tangent.cross(new Vec3(0, 1, 0)).normalize();
-        if (perp.lengthSqr() < 0.1) perp = tangent.cross(new Vec3(1, 0, 0)).normalize();
-        Random rand = new Random((long) (start.x * 31 + end.x) ^ (long) (start.z * 31 + end.z));
-        for (int i = 1; i <= numInter; i++) {
-            float t = (float) i / (numInter + 1);
-            Vec3 basePos = start.add(diff.scale(t));
-            float horizOffset = (float) (rand.nextGaussian() * effectiveAmp);
-            float vertOffset = (float) (rand.nextGaussian() * effectiveAmp * VERTICAL_WANDER_SCALE);
-            controlPoints.add(basePos.add(perp.scale(horizOffset)).add(0, vertOffset, 0));
-        }
-        controlPoints.add(end);
-        return controlPoints;
-    }
-
-    private static void drawPath(PoseStack.Pose pose, PathData path, float animationTime, RibbonConfig config, float baseAlpha) {
-        if (path.points().size() < 2) return;
-        float vScroll = -(animationTime * config.scrollSpeedSec());
-        double totalDist = path.points().get(0).distanceTo(path.points().get(path.points().size() -1));
-        for (int i = 0; i < path.points().size() - 1; i++) {
-            float t0 = (float) i / (path.points().size() - 1);
-            float t1 = (float) (i + 1) / (path.points().size() - 1);
-            float alpha0 = baseAlpha * fadeEnds(t0);
-            float alpha1 = baseAlpha * fadeEnds(t1);
-            float v0 = t0 * (float) totalDist * 0.25f + vScroll;
-            float v1 = t1 * (float) totalDist * 0.25f + vScroll;
-            renderCrossedQuads(pose, config.consumer(), path.points().get(i), path.points().get(i+1), path.tangents().get(i), path.tangents().get(i+1), v0, v1, alpha0, alpha1, config.width(), config.crossAngleRadians(), config.r(), config.g(), config.b());
+            dest.set(width, 0, 0);
         }
     }
 
-    private static void renderCrossedQuads(PoseStack.Pose pose, VertexConsumer consumer, Vec3 p0, Vec3 p1, Vec3 tangent0, Vec3 tangent1, float v0, float v1, float alpha0, float alpha1, float width, float crossAngleRadians, float r, float g, float b) {
-        Vec3 up = new Vec3(0, 1, 0);
-        Vec3 offsetDir0 = up.subtract(tangent0.scale(up.dot(tangent0))).normalize().scale(width);
-        Vec3 offsetDir1 = up.subtract(tangent1.scale(up.dot(tangent1))).normalize().scale(width);
-        Vec3 normal0 = tangent0.cross(offsetDir0).normalize();
-        addDoubleSidedQuad(pose, consumer, p0, p1, offsetDir0, offsetDir1, v0, v1, alpha0, alpha1, normal0, r, g, b);
-        Vec3 rotatedOffset0 = rotateAroundAxis(offsetDir0, tangent0, crossAngleRadians);
-        Vec3 rotatedOffset1 = rotateAroundAxis(offsetDir1, tangent1, crossAngleRadians);
-        Vec3 rotatedNormal0 = tangent0.cross(rotatedOffset0).normalize();
-        addDoubleSidedQuad(pose, consumer, p0, p1, rotatedOffset0, rotatedOffset1, v0, v1, alpha0, alpha1, rotatedNormal0, r, g, b);
+    private static void rotateCross(Vector3f dest, float vx, float vy, float vz, float ax, float ay, float az) {
+        float dot = vx * ax + vy * ay + vz * az;
+        float cx = vy * az - vz * ay;
+        float cy = vz * ax - vx * az;
+        float cz = vx * ay - vy * ax;
+        dest.set(
+                vx * CROSS_COS + cx * CROSS_SIN + ax * dot * (1 - CROSS_COS),
+                vy * CROSS_COS + cy * CROSS_SIN + ay * dot * (1 - CROSS_COS),
+                vz * CROSS_COS + cz * CROSS_SIN + az * dot * (1 - CROSS_COS));
     }
 
-    private static void addDoubleSidedQuad(PoseStack.Pose pose, VertexConsumer consumer, Vec3 p0, Vec3 p1, Vec3 n0, Vec3 n1, float v0, float v1, float alpha0, float alpha1, Vec3 frontNormal, float r, float g, float b) {
-        Vec3 e1s = p0.subtract(n0), e1e = p1.subtract(n1);
-        Vec3 e2s = p0.add(n0), e2e = p1.add(n1);
-        int overlay = 0;
-        int light = 0xF000F0;
-        int rgb = ((int)(r * 255) << 16) | ((int)(g * 255) << 8) | (int)(b * 255);
-        int color0 = ((int)(alpha0 * 255) << 24) | rgb;
-        int color1 = ((int)(alpha1 * 255) << 24) | rgb;
-        
-        put(pose, consumer, e1s, color0, 0, v0, overlay, light, frontNormal);
-        put(pose, consumer, e1e, color1, 0, v1, overlay, light, frontNormal);
-        put(pose, consumer, e2e, color1, 1, v1, overlay, light, frontNormal);
-        put(pose, consumer, e2s, color0, 1, v0, overlay, light, frontNormal);
-        
-        Vec3 backNormal = frontNormal.scale(-1);
-        
-        put(pose, consumer, e2s, color0, 0, v0, overlay, light, backNormal);
-        put(pose, consumer, e2e, color1, 0, v1, overlay, light, backNormal);
-        put(pose, consumer, e1e, color1, 1, v1, overlay, light, backNormal);
-        put(pose, consumer, e1s, color0, 1, v0, overlay, light, backNormal);
-    }
-    
-    private static void put(PoseStack.Pose pose, VertexConsumer consumer, Vec3 pos, int color, float u, float v, int overlay, int light, Vec3 normal) {
-        //? if <1.21 {
-        /*Matrix4f matrix = pose.pose();
-        consumer.vertex(matrix, (float)pos.x, (float)pos.y, (float)pos.z).color(color).uv(u, v).overlayCoords(0).uv2(0xF000F0).normal((float)normal.x, (float)normal.y, (float)normal.z).endVertex();
-        *///?} else {
-        consumer.addVertex(pose, (float)pos.x, (float)pos.y, (float)pos.z).setColor(color).setUv(u, v).setOverlay(overlay).setLight(light).setNormal((float)normal.x, (float)normal.y, (float)normal.z);
-        //?}
-    }
-
-    private static Vec3 rotateAroundAxis(Vec3 v, Vec3 axis, float angle) {
-        float cos = Mth.cos(angle), sin = Mth.sin(angle);
-        float dot = (float) v.dot(axis);
-        return v.scale(cos).add(axis.cross(v).scale(sin)).add(axis.scale(dot * (1 - cos)));
-    }
-
-    private static float fadeEnds(float t) {
-        return Mth.clamp(Math.min(t, 1 - t) / RIBBON_FADE_FRACTION, 0.0f, 1.0f);
-    }
-
-    private static Vec3 quad(Vec3 p0, Vec3 p1, Vec3 p2, float t) {
-        float it = 1.0f - t;
-        return new Vec3(it * it * p0.x + 2 * it * t * p1.x + t * t * p2.x, it * it * p0.y + 2 * it * t * p1.y + t * t * p2.y, it * it * p0.z + 2 * it * t * p1.z + t * t * p2.z);
-    }
-
-    private static Vec3 quadDerivative(Vec3 p0, Vec3 p1, Vec3 p2, float t) {
-        return new Vec3(2 * (1 - t) * (p1.x - p0.x) + 2 * t * (p2.x - p1.x), 2 * (1 - t) * (p1.y - p0.y) + 2 * t * (p2.y - p1.y), 2 * (1 - t) * (p1.z - p0.z) + 2 * t * (p2.z - p1.z));
-    }
-    
-    private static Vec3 catmullRom(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, float t) {
-        float t2 = t * t, t3 = t2 * t;
-        return p0.scale(-t3 + 2 * t2 - t).add(p1.scale(3 * t3 - 5 * t2 + 2)).add(p2.scale(-3 * t3 + 4 * t2 + t)).add(p3.scale(t3 - t2)).scale(0.5);
-    }
-
-    private static Vec3 catmullRomDer(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, float t) {
-        float t2 = t * t;
-        return p0.scale(-3 * t2 + 4 * t - 1).add(p1.scale(9 * t2 - 10 * t)).add(p2.scale(-9 * t2 + 8 * t + 1)).add(p3.scale(3 * t2 - 2 * t)).scale(0.5);
+    private static float fastRandom(long seed, int index) {
+        seed = (seed ^ (index * 0x5DEECE66DL)) & ((1L << 48) - 1);
+        seed = (seed * 0x5DEECE66DL + 0xBL) & ((1L << 48) - 1);
+        return ((int) (seed >>> 24) / (float) (1 << 24)) * 100f;
     }
 }

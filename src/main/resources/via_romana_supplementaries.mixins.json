@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "net.rasanovum.viaromana.mixins",
+  "plugin": "net.rasanovum.viaromana.mixins.ViaRomanaMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "client.TextHolderEditScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "refmap": "via_romana.refmap.json"
+}

@@ -1,44 +1,28 @@
 package net.rasanovum.viaromana.core;
 
-import dev.corgitaco.dataanchor.network.broadcast.PacketBroadcaster;
-import net.rasanovum.viaromana.network.packets.DestinationRequestC2S;
-import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.LevelAccessor;
+import net.rasanovum.rosetta.network.RosettaNetwork;
+import net.rasanovum.viaromana.network.packets.DestinationRequestC2S;
+import net.rasanovum.viaromana.path.PathNetwork;
 
-/**
- * Handles sign interactions
- */
 public class SignInteract {
     private static BlockPos lastClickedPos = null;
     private static long lastClickTime = 0;
     private static final long CLICK_DEBOUNCE_MS = 100;
 
-    public static boolean clicked(LevelAccessor world, BlockPos blockPos, Entity entity) {        
-        if (entity == null) return false;
+    public static boolean clicked(LevelAccessor world, BlockPos blockPos, Entity entity, boolean autoWalkRequested) {
+        if (!(entity instanceof Player) || !world.isClientSide()
+                || entity.isShiftKeyDown() || !LinkHandler.isSignBlock(world, blockPos)) return false;
+        if (!LinkHandler.isSignLinked(world, blockPos) && PathNetwork.TYPE.ready()) return false;
 
-        if (LinkHandler.isSignBlock(world, blockPos)) {
-            if (LinkHandler.isSignLinked(world, blockPos)) {
-                if (!entity.isShiftKeyDown()) {
-                    long currentTime = System.currentTimeMillis();
-                    if (blockPos.equals(lastClickedPos) && (currentTime - lastClickTime) < CLICK_DEBOUNCE_MS) {
-                        return true;
-                    }
-                    
-                    lastClickedPos = blockPos.immutable();
-                    lastClickTime = currentTime;
-                    
-                    if (world.isClientSide() && entity instanceof Player) {
-                        DestinationRequestC2S req = new DestinationRequestC2S(blockPos);
-                        PacketBroadcaster.C2S.sendToServer(req);
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
+        long currentTime = System.currentTimeMillis();
+        if (blockPos.equals(lastClickedPos) && currentTime - lastClickTime < CLICK_DEBOUNCE_MS) return true;
+        lastClickedPos = blockPos.immutable();
+        lastClickTime = currentTime;
+        RosettaNetwork.sendToServer(new DestinationRequestC2S(blockPos, autoWalkRequested));
+        return true;
     }
 }

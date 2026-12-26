@@ -1,0 +1,79 @@
+package net.rasanovum.nexus.minecraft;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.entity.player.Player;
+//? if >=26.1 {
+/*import net.rasanovum.rosetta.client.ClientInputCompat;
+*///?}
+import net.rasanovum.rosetta.entrypoint.RosettaClientEntrypoint;
+import net.rasanovum.rosetta.network.RosettaNetwork;
+
+final class NetworkClient implements RosettaClientEntrypoint {
+    private ClientLevel currentLevel;
+
+    @Override
+    public void onDisconnect() {
+        transition(null, true);
+    }
+
+    @Override
+    public void onClientStopping() {
+        onDisconnect();
+    }
+
+    @Override
+    public void onEndClientTick() {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.getConnection() != null ? minecraft.level : null;
+        if (currentLevel != level) transition(level, false);
+        WalkingController.onClientTick();
+    }
+
+    @Override
+    public void onMovementInput(LocalPlayer player) {
+        if (!WalkingController.isWalking()) return;
+        float[] move = WalkingController.movementInput(player);
+        float forward = move[0];
+        float left = move[1];
+        boolean recoveryJump = WalkingController.takeRecoveryJump(player);
+        //? if >=26.1 {
+        /*boolean jump = ClientInputCompat.jumping(player) || recoveryJump;
+        ClientInputCompat.set(player, forward, left, jump, false, WalkingController.shouldSprint());
+        *///?} else {
+        player.input.up = forward > 0.1f;
+        player.input.down = forward < -0.1f;
+        player.input.forwardImpulse = forward;
+        player.input.left = left > 0.1f;
+        player.input.right = left < -0.1f;
+        player.input.leftImpulse = left;
+        player.input.jumping |= recoveryJump;
+        //?}
+    }
+
+    private void transition(ClientLevel level, boolean disconnected) {
+        if (disconnected) updateNetworks(null);
+        NetworkEdits.clearClient();
+        WalkingController.stopWalking();
+        currentLevel = level;
+        if (!disconnected) updateNetworks(level);
+    }
+
+    private void updateNetworks(ClientLevel level) {
+        for (MinecraftNetwork<?, ?> network : NetworkRuntime.networks()) {
+            if (level == null) {
+                network.clearClient();
+            } else if (network.synced()) {
+                RosettaNetwork.sendToServer(network.beginClientSync(level.dimension()));
+            }
+        }
+    }
+
+    @Override
+    public void renderWorld(PoseStack poses, ClientLevel level, Player player, float delta, Frustum frustum) {
+        WalkingController.onRenderTick(delta);
+    }
+}

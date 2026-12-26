@@ -5,20 +5,19 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "client.AbstractClientPlayerMixin",
-    "client.AbstractSignEditScreenAccessor",
-    "client.BlockLightEngineMixin",
     "client.ClientLevelMixin",
-    "client.ClientPlayerInteractionManagerMixin",
+    "client.EditBoxAccessor",
+    "client.LivingEntityMixin",
+    "client.MinecraftMixin",
     "client.InGameHudMixin",
-    "client.SignEditScreenMixin",
-    "client.TextHolderEditScreenMixin",
-    "client.WarpBlockScreenMixin"
+    "client.SignEditScreenMixin"
   ],
   "mixins": [
-    "BlockEntityMixin",
+    "BlockStateMixin",
     "PreventFatigueRemovalMixin",
     "ServerLevelMixin",
-    "ServerPlayerMixin"
+    "ServerPlayerMixin",
+    "ServerConfigReloadMixin"
   ],
   "injectors": {
     "defaultRequire": 1

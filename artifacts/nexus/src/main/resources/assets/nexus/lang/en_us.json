@@ -1,0 +1,7 @@
+{
+  "message.nexus.traveling": "Traveling to %s (%s)",
+  "message.nexus.traveling_distance": "Traveling (%s)",
+  "message.nexus.arrived": "Arrived at %s",
+  "message.nexus.cannot_steer": "Cannot travel on this mount",
+  "message.nexus.blocked": "Path blocked"
+}

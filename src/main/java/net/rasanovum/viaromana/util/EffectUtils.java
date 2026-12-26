@@ -1,7 +1,8 @@
 package net.rasanovum.viaromana.util;
 
-import net.minecraft.resources.ResourceLocation;
-import net.rasanovum.viaromana.CommonConfig;
+import net.rasanovum.viaromana.ViaRomanaConfig;
+import net.rasanovum.viaromana.init.ContentInit;
+
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.Holder;
@@ -12,35 +13,37 @@ import net.rasanovum.viaromana.ViaRomana;
 
 public class EffectUtils {
     public static void applyEffect(Entity entity, String effectName) {
-        if (CommonConfig.travel_fatigue_cooldown == 0) return;
-        if (entity instanceof LivingEntity _entity && !_entity.level().isClientSide()) {
-            if (getEffect(effectName) != null) {
-                _entity.addEffect(new MobEffectInstance(getEffect(effectName), (CommonConfig.travel_fatigue_cooldown * 20), 0, false, false));
-            } else {
-                ViaRomana.LOGGER.warn("Failed to apply effect: {} not found in registry", effectName);
-            }
+        if (!(entity instanceof LivingEntity living) || entity.level().isClientSide()) return;
+        int fatigueSeconds = ViaRomanaConfig.travel_fatigue;
+        if (fatigueSeconds <= 0) return;
+        var fatigue = travellersFatigue();
+        if (fatigue != null && ContentInit.TRAVELLERS_FATIGUE.id().getPath().equals(effectName)) {
+            living.addEffect(new MobEffectInstance(fatigue, fatigueSeconds * 20, 0, false, false));
+        } else {
+            ViaRomana.LOGGER.warn("Failed to apply effect: {} not found in registry", effectName);
         }
     }
 
-    public static boolean hasEffect(Entity entity, String effectName) {
-        if (entity instanceof LivingEntity _entity) {
-            if (getEffect(effectName) != null) {
-                return _entity.hasEffect(getEffect(effectName));
-            } else {
-                ViaRomana.LOGGER.warn("Failed to detect effect: {} not found in registry", effectName);
-            }
-        }
+    public static boolean hasTravellersFatigue(LivingEntity entity) {
+        return getTravellersFatigue(entity) != null;
+    }
 
-        return false;
+    public static MobEffectInstance getTravellersFatigue(LivingEntity entity) {
+        var fatigue = travellersFatigue();
+        return fatigue == null ? null : entity.getEffect(fatigue);
     }
 
     //? if <1.21 {
-    /*public static MobEffect getEffect(String effectName) {
-        return BuiltInRegistries.MOB_EFFECT.get(new ResourceLocation(ViaRomana.MODID, effectName));
+    /*public static MobEffect travellersFatigue() {
+        return BuiltInRegistries.MOB_EFFECT.get(ContentInit.TRAVELLERS_FATIGUE.id());
     }
-     *///?} else {
-    public static Holder<MobEffect> getEffect(String effectName) {
-        return BuiltInRegistries.MOB_EFFECT.getHolder(VersionUtils.getLocation(ViaRomana.MODID, effectName)).orElse(null);
+    *///?} else {
+    public static Holder<MobEffect> travellersFatigue() {
+        //? if >=26.1 {
+        /*return BuiltInRegistries.MOB_EFFECT.get(ContentInit.TRAVELLERS_FATIGUE.id()).orElse(null);
+        *///?} else {
+        return BuiltInRegistries.MOB_EFFECT.getHolder(ContentInit.TRAVELLERS_FATIGUE.id()).orElse(null);
+        //?}
     }
     //?}
 }

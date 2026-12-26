@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "icon": "logo.png",
+  "contact": {
+    "homepage": "${homepage}",
+    "sources": "${sources}",
+    "issues": "${issues}"
+  },
+  "id": "nexus",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": ${description_json},
+  "authors": ${authors_json},
+  "contributors": ${contributors_json},
+  "license": "${license}",
+  "environment": "*",
+  "entrypoints": { "main": ["net.rasanovum.nexus.minecraft.loaders.NexusFabric"] },
+  "depends": { "fabricloader": ">=0.16.0", "rosetta_library": ">=${rosetta}", "rosetta_networking": ">=${rosetta}", "rosetta_attachments": ">=${rosetta}", "minecraft": "${minecraft}", "java": ">=${java}" }
+}

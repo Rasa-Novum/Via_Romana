@@ -2,33 +2,25 @@ package net.rasanovum.viaromana.network.packets;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
-import net.rasanovum.viaromana.network.AbstractPacket;
-import net.rasanovum.viaromana.teleport.ServerTeleportHandler;
+import net.rasanovum.rosetta.network.PacketCollections;
+import net.rasanovum.rosetta.network.RosettaPacket;
+import net.rasanovum.viaromana.travel.TravelService;
 
-/**
- * Request the server to teleport the player from the origin sign position to the destination position.
- */
-public record TeleportRequestC2S(BlockPos originSignPos, BlockPos destinationPos) implements AbstractPacket {
-
+public record TeleportRequestC2S(BlockPos originSignPos, BlockPos destinationPos, boolean autoWalkRequested)
+        implements RosettaPacket {
     public TeleportRequestC2S(FriendlyByteBuf buf) {
-        this(
-            buf.readNullable(b -> b.readBlockPos()),
-            buf.readBlockPos()
-        );
+        this(PacketCollections.readNullable(buf, in -> in.readBlockPos()), buf.readBlockPos(), buf.readBoolean());
     }
 
     public void write(FriendlyByteBuf buf) {
-        buf.writeNullable(this.originSignPos, (b, pos) -> b.writeBlockPos(pos));
-        buf.writeBlockPos(this.destinationPos);
+        PacketCollections.writeNullable(buf, originSignPos, (out, pos) -> out.writeBlockPos(pos));
+        buf.writeBlockPos(destinationPos);
+        buf.writeBoolean(autoWalkRequested);
     }
 
-    public void handle(Level level, Player player) {
-        assert level != null;
-        if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-            ServerTeleportHandler.handleTeleportRequest(this, serverPlayer);
-        }
+    public void handle(ServerLevel level, ServerPlayer player) {
+        TravelService.requestTravel(player, originSignPos, destinationPos, autoWalkRequested);
     }
 }

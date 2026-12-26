@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "icon": "logo.png",
+  "contact": {
+    "homepage": "${homepage}",
+    "sources": "${sources}",
+    "issues": "${issues}"
+  },
+  "id": "cartography",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": ${description_json},
+  "authors": ${authors_json},
+  "contributors": ${contributors_json},
+  "license": "${license}",
+  "environment": "*",
+  "entrypoints": { "main": ["net.rasanovum.cartography.loaders.CartographyFabric"] },
+  "mixins": ["cartography.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "rosetta_library": ">=${rosetta}", "rosetta_networking": ">=${rosetta}", "minecraft": "${minecraft}", "java": ">=${java}" }
+}

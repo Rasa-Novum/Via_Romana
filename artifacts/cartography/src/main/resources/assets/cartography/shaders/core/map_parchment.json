@@ -1,0 +1,13 @@
+{
+  "blend": {"func":"add","srcrgb":"src_alpha","dstrgb":"one_minus_src_alpha","srcalpha":"one","dstalpha":"one_minus_src_alpha"},
+  "vertex": "cartography:map_blit",
+  "fragment": "cartography:map_parchment",
+  "attributes": ["Position","UV0"],
+  "samplers": [{"name":"Sampler0"}],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"GuiTint","type":"float","count":3,"values":[1.0,1.0,1.0]},
+    {"name":"Opacity","type":"float","count":1,"values":[1.0]}
+  ]
+}

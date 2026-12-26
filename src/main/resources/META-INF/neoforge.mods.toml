@@ -4,16 +4,22 @@ license = "${license}"
 issueTrackerURL = "${issues}"
 
 [[mods]]
+credits = "${contributors}"
 modId = "${modId}"
 version = "${version}"
 displayName = "${modName}"
 description = '''${modDescription}'''
 authors = "${authors}"
 displayURL = "${homepage}"
-logoFile = "assets/${modId}/icon.png"
+${icon_property} = "assets/${modId}/icon.png"
 
 [[mixins]]
 config = "via_romana.mixins.json"
+
+[[mixins]]
+config = "via_romana_xaero.mixins.json"
+
+${supplementariesMixin}
 
 [[dependencies.${ modId }]]
 modId = "neoforge"
@@ -25,14 +31,7 @@ side = "BOTH"
 [[dependencies.${ modId }]]
 modId = "minecraft"
 type = "required"
-versionRange = "[${mc},)"
-ordering = "NONE"
-side = "BOTH"
-
-[[dependencies.${modId}]]
-modId = "moonlight"
-type = "required"
-versionRange = "*"
+versionRange = "${mc}"
 ordering = "NONE"
 side = "BOTH"
 
@@ -40,12 +39,71 @@ side = "BOTH"
 modId = "midnightlib"
 type = "required"
 versionRange = "[1.9.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_library"
+type = "required"
+versionRange = "[${rosetta},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_config"
+type = "required"
+versionRange = "[${rosetta_config},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_resources"
+type = "required"
+versionRange = "[${rosetta_resources},)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${modId}]]
-modId = "dataanchor"
+modId = "rosetta_resources_sync"
 type = "required"
-versionRange = "[${dataanchor},)"
+versionRange = "[${rosetta_resources},)"
 ordering = "NONE"
 side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "journeymap"
+type = "optional"
+versionRange = "*"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.${modId}]]
+modId = "nexus"
+type = "required"
+versionRange = "[0.1.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "cartography"
+type = "required"
+versionRange = "[0.1.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId="rosetta_networking"
+type="required"
+versionRange="[${rosetta},)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${modId}]]
+modId="rosetta_attachments"
+type="required"
+versionRange="[${rosetta},)"
+ordering="AFTER"
+side="BOTH"
+
+[modproperties.${modId}]
+"candlelit.excluded_screens" = ["net.rasanovum.viaromana.addons.builtin.destination.teleportmap.TeleportMapScreen"]

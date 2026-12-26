@@ -1,198 +1,232 @@
 package net.rasanovum.viaromana.client.gui;
 
+import net.rasanovum.rosetta.util.ClientCompat;
+
+import net.rasanovum.viaromana.api.client.LinkEditorApi;
+import net.rasanovum.viaromana.api.group.Group;
+import net.rasanovum.viaromana.api.group.GroupApi;
+import net.rasanovum.viaromana.group.GroupPermissions;
+import net.rasanovum.viaromana.group.GroupStore;
+import net.rasanovum.viaromana.path.LinkRequest;
+import net.rasanovum.viaromana.path.PathNetwork;
+
+
+import net.rasanovum.rosetta.client.gui.GuiCompat;
+import net.rasanovum.rosetta.util.RegistryCompat;
+
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
-import net.rasanovum.viaromana.client.data.ClientPathData;
 import net.rasanovum.viaromana.client.gui.elements.*;
-import net.rasanovum.viaromana.core.LinkHandler;
-import net.rasanovum.viaromana.network.packets.SignLinkRequestC2S;
-import net.rasanovum.viaromana.network.packets.SignUnlinkRequestC2S;
-import net.rasanovum.viaromana.path.Node;
-import net.rasanovum.viaromana.util.VersionUtils;
-import dev.corgitaco.dataanchor.network.broadcast.PacketBroadcaster;
+import net.rasanovum.viaromana.path.DestinationSettings;
+import net.rasanovum.viaromana.path.DestinationIcon;
+import net.rasanovum.viaromana.path.DestinationLinkType;
+import net.rasanovum.viaromana.util.SignEditHelper;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
-public class LinkSignScreen extends Screen {
-    // region Constants
-    private static final int BACKGROUND_WIDTH = 256;
-    private static final int BACKGROUND_HEIGHT = 256;
-    private static final int USABLE_WIDTH = 230;
-    private static final int USABLE_HEIGHT = 160;
-    private static final ResourceLocation BACKGROUND_TEXTURE = VersionUtils.getLocation("via_romana:textures/screens/background_map.png");
-    // endregion
+public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Context {
+    static final String DESTINATION_PAGE = "destination";
+    static final String GROUP_PAGE = "group";
+    static final String DIRECT_WARP_PAGE = "direct";
 
-    // region UI State
+    private static final Component GROUP_MANAGE_TOOLTIP = Component.translatable("gui.viaromana.group_manage_tooltip");
+    private static final Component DIRECT_TARGET_TOOLTIP = Component.translatable("gui.viaromana.direct_target_tooltip");
+
     private final BlockPos nodePos;
     private final BlockPos signPos;
-    private final UUID playerUuid;
     private final String playerName;
-    private final boolean isTempNode;
     private final boolean isSignLinked;
+    private final UUID networkId;
 
-    private MapEditBox destinationNameField;
-    private MapButtonGroup<Node.LinkType> linkTypeButtonGroup;
-    private MapCycleButton<Node.LinkType> destinationButton;
-    private MapCycleButton<Node.LinkType> privateButton;
-    private MapCycleButton<Node.LinkType> accessButton;
-    private MapIconButtonGroup iconButtonGroup;
-    private MapSignatureButton signatureButton;
-    private MapActionButton unlinkButton;
-    private String destinationName = "Travel Destination";
-    private Node.LinkType linkType = Node.LinkType.DESTINATION;
-    private Node.Icon icon = Node.Icon.SIGNPOST;
-    // endregion
+    private TextBox destinationNameField;
 
-    public LinkSignScreen(Player player, LinkHandler.LinkData linkData, boolean isTempNode, boolean isSignLinked) {
+    private final List<CycleButton<DestinationLinkType>> typeButtons = new ArrayList<>();
+    private IconButtonList<DestinationIcon> iconButtonList;
+
+    private GroupManagementScreen groupScreen;
+
+    private @Nullable UUID selectedGroupId;
+    private @Nullable String fallbackGroupName;
+    private String destinationName;
+    private DestinationLinkType linkType;
+    private DestinationIcon icon;
+    private boolean defaultIconUntouched;
+    private BlockPos directTeleportTarget;
+
+    public LinkSignScreen(Player player, LinkRequest linkData, boolean isSignLinked) {
         super(Component.translatable("gui.viaromana.configure_sign_link.title"));
-        this.playerUuid = player.getUUID();
         this.playerName = player.getName().getString();
         this.signPos = linkData.signPos();
         this.nodePos = linkData.nodePos();
-        this.linkType = linkData.linkType() != null ? linkData.linkType() : Node.LinkType.DESTINATION;
-        this.icon = linkData.icon() != null ? linkData.icon() : Node.Icon.SIGNPOST;
-        this.destinationName = linkData.destinationName() != null ? linkData.destinationName() : "Travel Destination";
-        this.isTempNode = isTempNode;
+        this.linkType = linkData.settings().linkType();
+        this.icon = linkData.settings().icon();
+        this.defaultIconUntouched = !isSignLinked && DestinationIcon.SIGNPOST.equals(icon);
+        this.destinationName = linkData.settings().name();
+        this.directTeleportTarget = linkData.settings().directTarget();
         this.isSignLinked = isSignLinked;
+        var component = PathNetwork.TYPE.client().component(this.nodePos.asLong());
+        this.networkId = component != null ? component.id() : null;
+        DestinationSettings.GroupRef initialGroup = linkData.settings().group();
+        this.selectedGroupId = initialGroup == null ? null : initialGroup.id();
+        this.fallbackGroupName = initialGroup == null ? null : initialGroup.name();
+        if (!isSignLinked && this.selectedGroupId == null) {
+            GroupStore.client().findContaining(this.signPos.getX(), this.signPos.getZ()).ifPresent(group -> {
+                if (GroupPermissions.check(player.level(), player, GroupStore.client(),
+                        GroupApi.Action.ATTACH_DESTINATION, group, null).allowed()) {
+                    this.selectedGroupId = group.id();
+                    this.fallbackGroupName = group.name();
+                }
+            });
+        }
     }
 
-    // region Initialization
     @Override
     protected void init() {
         super.init();
+        LinkEditorApi.pages().forEach(page -> page.initialize(this));
         
-        int panelX = (this.width - BACKGROUND_WIDTH) / 2;
-        int panelY = (this.height - BACKGROUND_HEIGHT) / 2;
+        destinationNameField = addFormNameField(Component.translatable("gui.viaromana.destination_name"),
+                destinationName, 50, value -> destinationName = value);
+
+        addFormChoices(typeButtons, DestinationLinkType.values().stream().filter(DestinationLinkType::selectable).toList(),
+                USABLE_WIDTH / 2 - 40, DestinationLinkType::translationKey, "_button", selected -> linkType = selected);
+        selectChoice(typeButtons, linkType);
         
-        int usableX = panelX + (BACKGROUND_WIDTH - USABLE_WIDTH) / 2;
-        int usableY = panelY + (BACKGROUND_HEIGHT - USABLE_HEIGHT) / 2;
-        usableY -= 8;
-        
-        this.destinationNameField = new MapEditBox(this.font, usableX + 10, usableY + 30, USABLE_WIDTH - 20, 20, Component.translatable("gui.viaromana.destination_name"));
-        this.destinationNameField.setValue(this.destinationName);
-        this.destinationNameField.setMaxLength(50);
-        this.destinationNameField.setTextColor(GuiConstants.TEXT_COLOR_PRIMARY);
-        this.addRenderableWidget(this.destinationNameField);
-        
-        this.linkTypeButtonGroup = new MapButtonGroup<>(value -> this.linkType = value);
-        
-        int buttonWidth = (USABLE_WIDTH / 2) - 40;
-        int buttonHeight = 16;
-        int buttonStartX = usableX + 10;
-        
-        this.destinationButton = new MapCycleButton<>(
-            this.font, buttonStartX, usableY + 74, buttonWidth, buttonHeight,
-            Arrays.asList(Node.LinkType.DESTINATION), Node.LinkType.DESTINATION,
-            linkType -> Component.translatable("gui.viaromana.destination_button"),
-            null, Component.translatable("gui.viaromana.destination_tooltip")
-        );
-        
-        this.privateButton = new MapCycleButton<>(
-            this.font, buttonStartX, usableY + 94, buttonWidth, buttonHeight,
-            Arrays.asList(Node.LinkType.PRIVATE), Node.LinkType.PRIVATE,
-            linkType -> Component.translatable("gui.viaromana.private_button"),
-            null, Component.translatable("gui.viaromana.private_tooltip")
-        );
-        
-        this.accessButton = new MapCycleButton<>(
-            this.font, buttonStartX, usableY + 114, buttonWidth, buttonHeight,
-            Arrays.asList(Node.LinkType.ACCESS), Node.LinkType.ACCESS,
-            linkType -> Component.translatable("gui.viaromana.access_button"),
-            null, Component.translatable("gui.viaromana.access_tooltip")
-        );
-        
-        this.linkTypeButtonGroup.addButton(this.destinationButton);
-        this.linkTypeButtonGroup.addButton(this.privateButton);
-        this.linkTypeButtonGroup.addButton(this.accessButton);
-        
-        this.linkTypeButtonGroup.selectByValue(this.linkType);
-        
-        this.addRenderableWidget(this.destinationButton);
-        this.addRenderableWidget(this.privateButton);
-        this.addRenderableWidget(this.accessButton);
-        
-        int iconGridX = usableX + (USABLE_WIDTH / 2) - 20;
-        int iconGridY = usableY + 70;
-        this.iconButtonGroup = new MapIconButtonGroup(value -> this.icon = value);
-        
-        List<MapIconButton> iconButtons = this.iconButtonGroup.createIconButtons(this.font, iconGridX, iconGridY, 4, 0);
-        
-        for (MapIconButton iconBtn : iconButtons) this.addRenderableWidget(iconBtn);
-        
-        this.iconButtonGroup.selectByIcon(this.icon);
-        this.signatureButton = new MapSignatureButton(this.font, usableX + 10, usableY + 146, USABLE_WIDTH - 100, this.playerName, 
-            (value) -> this.confirmLinking()
-        );
-        this.addRenderableWidget(this.signatureButton);
+        this.iconButtonList = new IconButtonList<>(
+                formIconX(), usableY + FORM_ICON_Y,
+                new ArrayList<>(DestinationIcon.values()), this.icon, selected -> {
+                    icon = selected;
+                    defaultIconUntouched = false;
+                },
+                (guiGraphics, destinationIcon, ix, iy, size) ->
+                        GuiCompat.blit(guiGraphics, destinationIcon.texture(), ix, iy, 0, 0, size, size, size, size));
+        this.addRenderableWidget(this.iconButtonList);
+
+        addRenderableWidget(new SignatureButton(usableX + 10, usableY + 146, USABLE_WIDTH - 100, playerName, this::confirmLinking));
         
         if (this.isSignLinked) {
-            int unlinkButtonWidth = 60;
-            int unlinkButtonHeight = 16;
-            this.unlinkButton = new MapActionButton(usableX + USABLE_WIDTH - unlinkButtonWidth - 10, usableY + 148, unlinkButtonWidth, unlinkButtonHeight,
-            Component.translatable("gui.viaromana.unlink_button"),
-            Component.translatable("gui.viaromana.unlink_tooltip"),
-                (value) -> {
-                    PacketBroadcaster.C2S.sendToServer(new SignUnlinkRequestC2S(this.signPos));
-                    this.onClose();
-                },
-                VersionUtils.getLocation("via_romana:textures/screens/element_unlink.png")
-            );
-            this.addRenderableWidget(this.unlinkButton);
+            Component unlinkLabel = Component.translatable("gui.viaromana.unlink_button");
+            int unlinkButtonWidth = Math.min(82, Math.max(60, ActionButton.preferredWidth(font, unlinkLabel, ActionButton.ICON_WIDTH)));
+            this.addRenderableWidget(new ActionButton(
+                    rightX(unlinkButtonWidth, 8), iconButtonList.getY() + iconButtonList.getHeight() + 2,
+                    unlinkButtonWidth, ACTION_HEIGHT,
+                    unlinkLabel,
+                    Component.translatable("gui.viaromana.unlink_tooltip"),
+                    () -> {
+                        SignEditHelper.submitUnlink(signPos);
+                        onClose();
+                    },
+                    RegistryCompat.getLocation("via_romana:textures/screens/element_unlink.png")
+            ));
         }
-        
+
+        initEditorTabs(this, DESTINATION_PAGE);
         this.setInitialFocus(this.destinationNameField);
     }
 
-    // region Rendering & Ticking
+    Component pageTooltip(LinkEditorApi.Page page) {
+        if (!("via_romana:" + GROUP_PAGE).equals(page.id().toString()) || selectedGroupId == null) return page.tooltip();
+        List<Group> lineage = GroupStore.client().lineage(selectedGroupId);
+        String lineageText = lineage.isEmpty() ? fallbackGroupName : Group.formatLineage(lineage);
+        return lineageText == null || lineageText.isEmpty() ? page.tooltip()
+                : Component.translatable("gui.viaromana.group_manage_assigned_tooltip", lineageText);
+    }
+
+    static {
+        registerPage(DESTINATION_PAGE, "tab_destination", Component.translatable("gui.viaromana.configure_sign_link.title"),
+                -1, screen -> true, LinkSignScreen::openDestinationPage);
+        registerPage(GROUP_PAGE, "tab_group", GROUP_MANAGE_TOOLTIP, 0, screen -> true, LinkSignScreen::openGroupManager);
+        registerPage(DIRECT_WARP_PAGE, "tab_directwarp", DIRECT_TARGET_TOOLTIP, 1,
+                LinkSignScreen::canPickDirectTarget, LinkSignScreen::openDirectTargetPicker);
+    }
+
+    private static void registerPage(
+            String id, String texture, Component tooltip, int order, Predicate<LinkSignScreen> visible, Consumer<LinkSignScreen> action) {
+        LinkEditorApi.register(new LinkEditorApi.Page() {
+            public ResourceLocation id() { return RegistryCompat.getLocation("via_romana:" + id); }
+            public ResourceLocation texture() { return RegistryCompat.getLocation("via_romana:textures/screens/" + texture + ".png"); }
+            public Component tooltip() { return tooltip; }
+            public int order() { return order; }
+            public boolean visible(LinkEditorApi.Context context) { return visible.test((LinkSignScreen) context.parent()); }
+            public void open(LinkEditorApi.Context context) { action.accept((LinkSignScreen) context.parent()); }
+        });
+    }
+
+    public Screen parent() { return this; }
+    public BlockPos sign() { return signPos; }
+    public BlockPos node() { return nodePos; }
+    public DestinationSettings settings() {
+        return new DestinationSettings(
+                linkType, destinationNameField == null ? destinationName : destinationNameField.getValue(),
+                icon, resolvedGroup(), directTeleportTarget);
+    }
+
+    private DestinationSettings.GroupRef resolvedGroup() {
+        if (selectedGroupId == null) return null;
+        Group group = GroupStore.client().get(selectedGroupId).orElse(null);
+        String name = group != null ? group.name() : fallbackGroupName;
+        return new DestinationSettings.GroupRef(selectedGroupId, name);
+    }
+
+    public void useDefaultIcon(DestinationIcon defaultIcon) {
+        if (defaultIconUntouched) {
+            this.icon = defaultIcon;
+            if (iconButtonList != null) iconButtonList.setSelectedIcon(icon);
+        }
+    }
+    
     @Override
     public void tick() {
         super.tick();
         this.destinationNameField.tick();
     }
 
-    //? if >1.21
-    @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // Skip 1.21 background rendering
-    }
-
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
-        
-        int panelX = (this.width - BACKGROUND_WIDTH) / 2;
-        int panelY = (this.height - BACKGROUND_HEIGHT) / 2;
-        
-        int usableX = panelX + (BACKGROUND_WIDTH - USABLE_WIDTH) / 2;
-        int usableY = panelY + (BACKGROUND_HEIGHT - USABLE_HEIGHT) / 2;
-        usableY -= 8;
-
-        //? if >1.21
-        this.renderTransparentBackground(guiGraphics);
-        
-        guiGraphics.blit(BACKGROUND_TEXTURE, panelX, panelY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
-        
-        Component title = Component.translatable("gui.viaromana.configure_sign_link.title");
-        int titleWidth = this.font.width(title);
-
-        guiGraphics.drawString(this.font, title, usableX + (USABLE_WIDTH - titleWidth) / 2, usableY + 10, GuiConstants.TEXT_COLOR_PRIMARY, false);
-        guiGraphics.drawString(this.font, Component.translatable("gui.viaromana.name_label"), usableX + 10, usableY + 20, GuiConstants.TEXT_COLOR_PRIMARY, false);
-        guiGraphics.drawString(this.font, Component.translatable("gui.viaromana.type_label"), usableX + 10, usableY + 60, GuiConstants.TEXT_COLOR_PRIMARY, false);
-        guiGraphics.drawString(this.font, Component.translatable("gui.viaromana.icon_label"), usableX + (USABLE_WIDTH / 2) - 20, usableY + 60, GuiConstants.TEXT_COLOR_PRIMARY, false);
-        guiGraphics.drawString(this.font, Component.translatable("gui.viaromana.signature_label"), usableX + 10, usableY + 138, GuiConstants.TEXT_COLOR_PRIMARY, false);
+        renderEditorFrame(guiGraphics, mouseX, mouseY, partialTick, title, true);
+        GuiCompat.drawString(guiGraphics, this.font, Component.translatable("gui.viaromana.signature_label"), usableX + 10, usableY + 138, GuiConstants.TEXT_COLOR_PRIMARY, false);
         
         super.render(guiGraphics, mouseX, mouseY, partialTick);
     }
-    // endregion
     
-    // region Actions & Logic
+
+    void applyGroupSelection(UUID groupId) {
+        this.selectedGroupId = groupId;
+        this.fallbackGroupName = groupId == null
+                ? null
+                : GroupStore.client().get(groupId).map(Group::name).orElse(null);
+    }
+
+    void openDestinationPage() {
+        if (this.minecraft != null) ClientCompat.setScreen(this.minecraft, this);
+    }
+
+    private void openGroupManager() {
+        if (this.minecraft == null) return;
+        if (groupScreen == null) groupScreen = new GroupManagementScreen(this, this.nodePos, this.selectedGroupId);
+        ClientCompat.setScreen(this.minecraft, groupScreen);
+    }
+
+    private boolean canPickDirectTarget() {
+        return networkId != null && PathNetwork.TYPE.client().getScope(networkId).isPresent();
+    }
+
+    private void openDirectTargetPicker() {
+        if (this.minecraft == null || !canPickDirectTarget()) return;
+        ClientCompat.setScreen(this.minecraft, new DirectTeleportManagementScreen(this, this.networkId, this.nodePos, this.directTeleportTarget));
+    }
+
+    void applyDirectTeleportTarget(BlockPos target) {
+        this.directTeleportTarget = target;
+    }
     
     private void confirmLinking() {
         String finalName = this.destinationNameField.getValue().trim();
@@ -200,57 +234,19 @@ public class LinkSignScreen extends Screen {
             finalName = Component.translatable("gui.viaromana.default_destination_name").getString();
         }
 
-        Node.LinkType selectedLinkType = this.linkType;
-        if (selectedLinkType == null) {
-            selectedLinkType = Node.LinkType.DESTINATION;
-        }
+        LinkRequest linkData = new LinkRequest(signPos, nodePos,
+                new DestinationSettings(linkType, finalName, icon, resolvedGroup(), directTeleportTarget));
 
-        Node.Icon selectedIcon = this.icon;
-        if (selectedIcon == null) {
-            selectedIcon = Node.Icon.SIGNPOST;
-        }
-
-        UUID owner = (selectedLinkType == Node.LinkType.PRIVATE) ? this.playerUuid : null;
-
-        LinkHandler.LinkData linkData = new LinkHandler.LinkData(
-            this.signPos,
-            this.nodePos,
-            selectedLinkType,
-            selectedIcon,
-            finalName,
-            owner
-        );
-
-        SignLinkRequestC2S packet = new SignLinkRequestC2S(linkData, this.isTempNode);
-        PacketBroadcaster.C2S.sendToServer(packet);
-        
-        ClientPathData clientPathData = ClientPathData.getInstance();
-        boolean isTargetNodeTemp = clientPathData.isTemporaryNode(this.nodePos);
-        boolean hasExistingTempLink = clientPathData.getTemporarySignLink(this.signPos).isPresent();
-        
-        if (isTargetNodeTemp || hasExistingTempLink) {
-            clientPathData.addTemporaryLink(linkData);
-        } else if (hasExistingTempLink && !isTargetNodeTemp) {
-            clientPathData.getTemporarySignLink(this.signPos).ifPresent(clientPathData::removeTemporaryLink);
-        }
+        SignEditHelper.submitLink(linkData);
 
         this.onClose();
     }
-    // endregion
-    
-    // region Event Handlers
+
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 257 && this.destinationNameField.isFocused()) { // Enter key
-            this.confirmLinking();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+    protected boolean confirmForm() {
+        if (!destinationNameField.isFocused()) return false;
+        confirmLinking();
+        return true;
     }
-    
-    @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-    // endregion
+
 }

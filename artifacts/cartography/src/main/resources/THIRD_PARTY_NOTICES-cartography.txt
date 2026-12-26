@@ -1,0 +1,7 @@
+H2 MVStore 2.3.232
+Copyright H2 Database Engine contributors.
+Licensed under Mozilla Public License 2.0 or Eclipse Public License 1.0.
+Source: https://github.com/h2database/h2database/tree/version-2.3.232
+Maven artifact: https://repo.maven.apache.org/maven2/com/h2database/h2-mvstore/2.3.232/
+MPL 2.0: https://www.mozilla.org/en-US/MPL/2.0/
+EPL 1.0: https://www.eclipse.org/legal/epl-v10.html

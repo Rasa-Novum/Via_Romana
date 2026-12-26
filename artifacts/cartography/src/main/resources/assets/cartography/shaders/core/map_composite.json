@@ -1,0 +1,17 @@
+{
+  "vertex": "cartography:map_composite",
+  "fragment": "cartography:map_composite",
+  "attributes": ["Position","UV0"],
+  "samplers": [{"name":"Sampler0"}, {"name":"Sampler1"}, {"name":"Sampler2"}, {"name":"Sampler3"}, {"name":"Sampler4"}, {"name":"Sampler5"}, {"name":"Sampler6"}, {"name":"Sampler7"}, {"name":"Sampler8"}, {"name":"Sampler9"}],
+  "uniforms": [
+    {"name":"TerrainParams","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"PlaneGrid","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"ScopeBounds","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"PlaneUnits","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"WeatherParams","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"CloudColorParams","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"SunsetColorParams","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"CameraParams","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"SunParams","type":"float","count":4,"values":[0,1,0.8,0.8]}
+  ]
+}

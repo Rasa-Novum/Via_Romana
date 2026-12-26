@@ -1,111 +1,114 @@
 package net.rasanovum.viaromana.client.render;
+import net.rasanovum.rosetta.util.RegistryCompat;
+import net.rasanovum.rosetta.util.ClientCompat;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.rasanovum.rosetta.client.render.GeometryBuffers;
+import net.rasanovum.viaromana.ViaRomanaClientEntrypoint;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.rasanovum.viaromana.CommonConfig;
-import net.rasanovum.viaromana.client.ClientConfigCache;
-import net.rasanovum.viaromana.items.ChartingMap;
-import net.rasanovum.viaromana.storage.player.PlayerData;
+import net.rasanovum.viaromana.ViaRomanaConfig;
 import net.rasanovum.viaromana.util.PathUtils;
-import net.rasanovum.viaromana.util.VersionUtils;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
+//? if <1.21
+/*import org.joml.Matrix4f;*/
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class InvalidBlockRenderer {
-    private static final ResourceLocation BARRIER_TEXTURE = VersionUtils.getLocation("minecraft:textures/item/barrier.png");
+    private static final float OVERLAY_OPACITY = 0.4f;
+    private static final ResourceLocation BARRIER_TEXTURE = RegistryCompat.getLocation("minecraft:textures/item/barrier.png");
 
-    private static float getAlpha() {
-        return CommonConfig.invalid_block_overlay_opacity;
-    }
+    public static void renderInfrastructureBlocks(PoseStack poseStack, Level level, Player player, Frustum frustum) {
+        int radius = ViaRomanaConfig.infrastructure_check_radius;
+        if (radius <= 0) {
+            return;
+        }
+        if (!NodeRenderer.isChartingVisible(player)) {
+            return;
+        }
 
-    private static int getRadius() {
-        return ClientConfigCache.infrastructureCheckRadius;
-    }
+        Camera camera = ClientCompat.mainCamera(Minecraft.getInstance());
+        Vec3 cameraPos = ClientCompat.cameraPosition(camera);
+        GeometryBuffers bufferSource = ViaRomanaClientEntrypoint.worldBuffers();
+        RenderType renderType = RenderUtil.CustomRenderTypes.beaconBeamNoCull(BARRIER_TEXTURE);
+        VertexConsumer consumer = bufferSource.getBuffer(renderType);
+        PoseStack.Pose pose = poseStack.last();
 
-    public static void renderInfrastructureBlocks(PoseStack poseStack, Level level, Player player, float tickDelta) {
-        boolean shouldRender = getAlpha() > 0.0f && (PlayerData.isChartingPath(player) || player.getMainHandItem().getItem() instanceof ChartingMap || player.getOffhandItem().getItem() instanceof ChartingMap);
-
-        if (!shouldRender) return;
-
-        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        Vec3 cameraPos = camera.getPosition();
-        MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
-        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entityTranslucentCull(BARRIER_TEXTURE));
-
-        poseStack.pushPose();
-        poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-
-        BlockPos centerPos = player.blockPosition();
-        int radius = getRadius();
-        float baseAlpha = getAlpha();
-        double maxDistance = Math.sqrt(3) * radius;
-
-        for (int x = -radius; x <= radius; x++) {
-            for (int z = -radius; z <= radius; z++) {
-                for (int y = -radius; y <= radius; y++) {
-                    BlockPos pos = centerPos.offset(x, y, z);
+        BlockPos center = player.blockPosition();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos above = new BlockPos.MutableBlockPos();
+        double maxDistance = Math.sqrt(3.0) * radius;
+        int renderRadius = Math.min(radius, (int) PathSceneManager.RENDER_DISTANCE);
+        double renderDistanceSquared = PathSceneManager.RENDER_DISTANCE * PathSceneManager.RENDER_DISTANCE;
+        for (int x = -renderRadius; x <= renderRadius; x++) {
+            for (int z = -renderRadius; z <= renderRadius; z++) {
+                for (int y = -renderRadius; y <= renderRadius; y++) {
+                    pos.set(center.getX() + x, center.getY() + y, center.getZ() + z);
+                    double distanceSquared = (double) x * x + (double) y * y + (double) z * z;
+                    if (distanceSquared > renderDistanceSquared) {
+                        continue;
+                    }
                     BlockState state = level.getBlockState(pos);
+                    if (state.isAir() || PathUtils.isBlockValidPath(state)) {
+                        continue;
+                    }
+                    above.set(pos.getX(), pos.getY() + 1, pos.getZ());
+                    BlockState aboveState = level.getBlockState(above);
+                    if (!aboveState.isAir() && aboveState.isCollisionShapeFullBlock(level, above)) {
+                        continue;
+                    }
+                    VoxelShape shape = state.getCollisionShape(level, pos);
+                    if (shape.isEmpty()) {
+                        continue;
+                    }
 
-                    if (state.isAir()) continue;
-
-                    BlockPos blockAbove = pos.above();
-                    BlockState blockStateAbove = level.getBlockState(blockAbove);
-                    if (!blockStateAbove.isAir() && blockStateAbove.isCollisionShapeFullBlock(level, blockAbove)) continue;
-
-                    VoxelShape currentShape = state.getCollisionShape(level, pos);
-                    if (currentShape.isEmpty()) continue;
-                    if (PathUtils.isBlockValidPath(level, pos)) continue;
-
-                    double distance = Math.sqrt(x * x + y * y + z * z);
-                    float fadeFactor = 1.0f - (float)(distance / maxDistance) * 0.75f;
-                    float alpha = baseAlpha * fadeFactor;
-
-                    float topY = (float) currentShape.bounds().maxY;
-
-                    poseStack.pushPose();
-                    poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
-                    PoseStack.Pose blockPose = poseStack.last();
-                    renderTopFace(blockPose, consumer, 0, 1, topY, 0, 1, alpha);
-
-                    poseStack.popPose();
+                    double topY = pos.getY() + shape.bounds().maxY + 0.06;
+                    if (frustum != null && !frustum.isVisible(new AABB(
+                            pos.getX(), topY - 0.01, pos.getZ(), pos.getX() + 1.0, topY + 0.01, pos.getZ() + 1.0))) {
+                        continue;
+                    }
+                    float alpha = OVERLAY_OPACITY * (1.0f - (float) (Math.sqrt(distanceSquared) / maxDistance) * 0.75f);
+                    renderTopFace(pose, consumer, (float) (pos.getX() - cameraPos.x),
+                            (float) (topY - cameraPos.y), (float) (pos.getZ() - cameraPos.z), alpha);
                 }
             }
         }
-
-        poseStack.popPose();
-        bufferSource.endBatch(RenderType.entityTranslucentCull(BARRIER_TEXTURE));
+        bufferSource.endBatch(renderType);
     }
 
-    private static void renderTopFace(PoseStack.Pose pose, VertexConsumer consumer, float minX, float maxX, float y, float minZ, float maxZ, float alpha) {
+    private static void renderTopFace(PoseStack.Pose pose, VertexConsumer consumer, float minX, float y, float minZ, float alpha) {
+        float maxX = minX + 1.0f;
+        float maxZ = minZ + 1.0f;
+
+        putTopVertex(pose, consumer, minX, y, minZ, alpha, 0, 0);
+        putTopVertex(pose, consumer, minX, y, maxZ, alpha, 0, 1);
+        putTopVertex(pose, consumer, maxX, y, maxZ, alpha, 1, 1);
+        putTopVertex(pose, consumer, maxX, y, minZ, alpha, 1, 0);
+    }
+
+    // This overlay needs explicit overlay UVs and untransformed normals.
+    private static void putTopVertex(PoseStack.Pose pose, VertexConsumer consumer,
+            float x, float y, float z, float alpha, float u, float v) {
         int light = 15728880;
         int overlay = 655360;
-        float yOffset = y + 0.06f;
-
-        int color = ((int)(alpha * 255) << 24) | ((int)(1.0f * 255) << 16) | ((int)(1.0f * 255) << 8) | (int)(1.0f * 255);
-
         //? if <1.21 {
         /*Matrix4f matrix = pose.pose();
-        consumer.vertex(matrix, minX, yOffset, minZ).color(1.0f, 1.0f, 1.0f, alpha).uv(0, 0).overlayCoords(overlay).uv2(light).normal(0, 1, 0).endVertex();
-        consumer.vertex(matrix, minX, yOffset, maxZ).color(1.0f, 1.0f, 1.0f, alpha).uv(0, 1).overlayCoords(overlay).uv2(light).normal(0, 1, 0).endVertex();
-        consumer.vertex(matrix, maxX, yOffset, maxZ).color(1.0f, 1.0f, 1.0f, alpha).uv(1, 1).overlayCoords(overlay).uv2(light).normal(0, 1, 0).endVertex();
-        consumer.vertex(matrix, maxX, yOffset, minZ).color(1.0f, 1.0f, 1.0f, alpha).uv(1, 0).overlayCoords(overlay).uv2(light).normal(0, 1, 0).endVertex();
+        consumer.vertex(matrix, x, y, z).color(1.0f, 1.0f, 1.0f, alpha).uv(u, v)
+                .overlayCoords(overlay).uv2(light).normal(0, 1, 0).endVertex();
         *///?} else {
-        consumer.addVertex(pose, minX, yOffset, minZ).setColor(color).setUv(0, 0).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
-        consumer.addVertex(pose, minX, yOffset, maxZ).setColor(color).setUv(0, 1).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
-        consumer.addVertex(pose, maxX, yOffset, maxZ).setColor(color).setUv(1, 1).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
-        consumer.addVertex(pose, maxX, yOffset, minZ).setColor(color).setUv(1, 0).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
+        int color = ((int) (alpha * 255) << 24) | 0xFFFFFF;
+        consumer.addVertex(pose, x, y, z).setColor(color).setUv(u, v)
+                .setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
         //?}
-
     }
 }

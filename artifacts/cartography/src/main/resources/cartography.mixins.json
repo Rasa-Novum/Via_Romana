@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.rasanovum.cartography.mixins",
+  "compatibilityLevel": "JAVA_${java}",
+  "client": [
+    "client.GameRendererMixin",
+    "client.GuiGraphicsAccessor",
+    "client.LightTextureAccessor",
+    "client.MapOverlayBlendMixin",
+    "client.MapOverlayGuiRendererMixin",
+    "client.MapOverlayScissorMixin",
+    "client.NativeImageAccessor"
+  ],
+  "mixins": [
+    "MultiNoiseBiomeSourceAccessor",
+    "ServerLevelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "refmap": "cartography.refmap.json"
+}

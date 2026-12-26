@@ -1,8 +1,20 @@
 {
-  "via_romana.midnightconfig.enable_surveyor_landmark_coloring": "Colours connected destinations",
-  "via_romana.midnightconfig.enable_surveyor_landmark_coloring.tooltip": "Colour all landmarks in the same network the same colour to indicate connections.",
-  "via_romana.midnightconfig.biome_color_pairs": "Biome Colour Pairs",
-  "via_romana.midnightconfig.biome_color_pairs.tooltip": "Format: biome_path=map_colour\n• biome_path: A valid Minecraft biome path (e.g., minecraft:plains).\n• map_colour: Integer index for a map colour (0-61, check wiki).\n\nMust reload for changes to take effect.",
-  "via_romana.midnightconfig.line_colors": "Map Path Colours",
-  "via_romana.midnightconfig.line_colors.tooltip": "Colour 0: Default path color.\nColour 1: Underground path color.\n\n • Colour chooser may open behind this window."
+  "via_romana.midnightconfig.remove_node_on_invalid_path": "Remove Nodes on Invalid Paths",
+  "via_romana.midnightconfig.remove_node_on_invalid_path.tooltip": "Remove nodes when their supporting path becomes invalid.",
+  "via_romana.midnightconfig.travel_cost": "Travel Cost",
+  "via_romana.midnightconfig.travel_cost.tooltip": "Experience levels charged per 100 blocks traveled; 0 disables the cost.",
+  "via_romana.midnightconfig.travel_mode": "Travel Mode",
+  "via_romana.midnightconfig.travel_mode.tooltip": "Teleport instantly or Ctrl-click to traverse the path. Immersive always traverses the path. None disables travel.",
+  "via_romana.midnightconfig.enum.TravelMode.TELEPORT": "Teleport",
+  "via_romana.midnightconfig.enum.TravelMode.IMMERSIVE": "Immersive",
+  "via_romana.midnightconfig.enum.TravelMode.NONE": "None",
+  "via_romana.midnightconfig.travel_fatigue": "Travel Fatigue",
+  "via_romana.midnightconfig.travel_fatigue.tooltip": "Travel fatigue duration in seconds.",
+  "via_romana.midnightconfig.path_speed_boost": "Path Speed Boost",
+  "via_romana.midnightconfig.path_speed_boost.tooltip": "Movement speed bonus near paths, as a percentage.",
+  "via_romana.midnightconfig.remote_map_access": "Remote Map Access",
+  "via_romana.midnightconfig.remote_map_access.tooltip": "Allow opening the travel map away from a node.",
+
+  "via_romana.midnightconfig.map_color_overrides": "Map Colour Overrides",
+  "via_romana.midnightconfig.map_color_overrides.tooltip": "List of block ID and map colour ID pairs (format: block_id=colour_id) to override default map colours."
 }

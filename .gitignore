@@ -1,17 +1,27 @@
+# Build & Gradle
 run/
 bin/
 build/
 .gradle/
+.cache/
+/libs
+
+# IDEs & Editors
+.idea/
+*.iml
 .settings/
 .project
 .classpath
 *.launch
 .vscode/settings.json
-src/main/generated/.cache/e646a25c339e0de009e09bd202d29c54614fe197
+
+# Local & Generated
 .env
-/documentation
-/libs
-/.idea
-*.gz
+/rosetta-local.properties
+/AGENTS.md
+/.axon/
+__pycache__/
+*.pyc
 *.log
+*.gz
 *.xml
