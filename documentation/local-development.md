@@ -2,23 +2,23 @@
 
 [Settings](../settings.gradle.kts) declare the [target matrix](../README.md#development-targets). Each target reads `versions/<target>/gradle.properties`. The three library projects share [library-common.gradle.kts](../gradle/library-common.gradle.kts).
 
-## Rosetta 0.2.3
+## Rosetta 0.2.4
 
-The tracked [Gradle properties](../gradle.properties) select the sibling Rosetta plugin and local Maven repository. From this checkout, publish Rosetta after changes and refresh dependencies when reusing a version.
+The tracked [Gradle properties](../gradle.properties) default to the remote Rosetta Maven repository. Uncomment the local Rosetta lines (or set `rosetta.maven=local` in the ignored `rosetta-local.properties`) to build against a sibling checkout, and refresh dependencies when reusing a version.
 
 ```powershell
 & '../../Rosetta_Library/gradlew.bat' -p '../../Rosetta_Library' publishMavenArtifacts --max-workers=2
-.\gradlew.bat :1.21.1-fabric:build --refresh-dependencies
+.\gradlew.bat :1.21.1-fabric:build "-Prosetta.maven=local" --refresh-dependencies
 .\gradlew.bat :1.21.1-fabric:runClient
 ```
 
-| Gradle property | Tracked value | Purpose |
+| Gradle property | Local override | Purpose |
 | --- | --- | --- |
 | `rosetta.gradle.path` | `../../Rosetta_Library/rosetta-gradle` | Included plugin build in either Maven mode |
-| `rosetta.maven` | `local` | Select `local` or `remote` for dependencies |
+| `rosetta.maven` | `local` | Select `local` or `remote` (default) for dependencies |
 | `rosetta.maven.path` | `../../Rosetta_Library/build/maven-repository` | Local artifact directory |
 
-For one remote build, run `.\gradlew.bat :1.21.1-fabric:build "-Prosetta.maven=remote"`. [Repository selection](../gradle/rosetta-repositories.gradle.kts) checks Gradle properties before the ignored `rosetta-local.properties`, then defaults to remote. Missing artifacts fail in the selected repository.
+[Repository selection](../gradle/rosetta-repositories.gradle.kts) checks Gradle properties before the ignored `rosetta-local.properties`, then defaults to remote. Missing artifacts fail in the selected repository.
 
 Rosetta Config supplies MidnightLib. Forge resolves the matching API explicitly because its remapper skips transitive dependencies. Put extra Forge development mods in `libs/runtime`.
 

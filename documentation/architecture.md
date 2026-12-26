@@ -6,7 +6,7 @@ Via Romana owns charting, sign links, groups and travel. It bundles [Nexus](../a
 
 Loader entrypoints call `ViaRomana.bootstrap` to register permissions, graph actions, groups, travel defaults, assets and content. Client setup installs pickers, overlays and renderers separately.
 
-- [PacketRegistration.initCommon](../src/main/java/net/rasanovum/viaromana/network/PacketRegistration.java) registers server handlers and clientbound decoders on Via Romana's Rosetta 0.2.3 channel. `ClientPacketHandlers.register()` binds UI handlers on the client so dedicated servers never load screen classes.
+- [PacketRegistration.initCommon](../src/main/java/net/rasanovum/viaromana/network/PacketRegistration.java) registers server handlers and clientbound decoders on Via Romana's Rosetta 0.2.4 channel. `ClientPacketHandlers.register()` binds UI handlers on the client so dedicated servers never load screen classes.
 - `DestinationResponseS2C` and `GroupStore` use `PacketPages.split` to fit entries and framing within 512 KiB. The picker opens after consecutive pages for one network. Groups arrive parent first, with follow-up pages applied as upserts.
 - Nexus uses the same `PacketPages.MAX_BYTES` limit for graph slices. The disk codec for `BufferCodec.nbt` reads and writes compounds through Rosetta's `NbtStreams`.
 

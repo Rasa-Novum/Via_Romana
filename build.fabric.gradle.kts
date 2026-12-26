@@ -237,7 +237,7 @@ java {
 publishMods {
     file = if (isModern) tasks.jar.get().archiveFile else tasks.named<RemapJarTask>("remapJar").get().archiveFile
     changelog = rootProject.file("CHANGELOG.md").takeIf { it.exists() }?.readText() ?: "No changelog provided"
-    type = STABLE
+    type = BETA
     modLoaders.add("fabric")
     
     modrinth {

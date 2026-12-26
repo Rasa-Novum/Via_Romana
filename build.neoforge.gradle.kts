@@ -219,7 +219,7 @@ java {
 publishMods {
     file = tasks.jar.get().archiveFile
     changelog = rootProject.file("CHANGELOG.md").takeIf { it.exists() }?.readText() ?: "No changelog provided"
-    type = STABLE
+    type = BETA
     modLoaders.add("neoforge")
     
     modrinth {
