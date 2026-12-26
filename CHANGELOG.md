@@ -14,7 +14,7 @@
   - Added **Auto-Walk** (`Ctrl`-click or `travel_mode = IMMERSIVE`) as an immersive physical alternative to teleportation, complete with mounted travel, uphill waypoint handling, camera pitch alignment, freelook, and destination/distance HUD display.
   - Added `travel_mode` (`TELEPORT`, `IMMERSIVE`, `NONE`) so servers and modpacks can restrict or disable fast travel while keeping roads, charting, and speed boosts ([#120](https://github.com/RasaNovum/Via_Romana/issues/120), [#123](https://github.com/RasaNovum/Via_Romana/issues/123)).
   - Added optional XP-level `travel_cost` and `distance_cost_minimum_levels` configuration ([#2](https://github.com/RasaNovum/Via_Romana/issues/2), [#120](https://github.com/RasaNovum/Via_Romana/issues/120)).
-- **Direct Warp Blocks:** Added dedicated Warp Blocks that can be linked and unlinked directly as fast-travel endpoints alongside signs.
+- **Direct Warp:** Added dedicated Direct Warp destinations that can be set in valid warp blocks (e.g. signs).
 - **Path Ownership, Permissions & Synced Server Config:**
   - Added node ownership tracking, path protection, and `/via_romana paths claim <player> [overwrite]` for claiming legacy/unowned paths.
   - Added fine-grained synced permission nodes (`via_romana.charting`, `via_romana.path.edit`, `via_romana.path.edit_any`, `via_romana.link`, `via_romana.teleport`, `via_romana.group.create_root`, `via_romana.group.admin`, and command permissions) powered by Rosetta Permissions (with Fabric Permissions API support on Fabric).
