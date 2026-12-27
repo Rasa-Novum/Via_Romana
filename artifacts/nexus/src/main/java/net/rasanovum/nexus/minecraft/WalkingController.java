@@ -25,6 +25,8 @@ import net.rasanovum.rosetta.util.EntityCompat;
 public final class WalkingController {
     private static final double PITCH_SAMPLE_RADIUS = 12.0;
     private static final double MIN_FORWARD_PROGRESS = 0.25;
+    private static final double CORNER_BISECTOR_RADIUS_SQ = 9.0;
+    private static final double HAIRPIN_BISECTOR_LEN_SQ = 0.25;
     private static final float SPRINT_MAX_YAW_ERROR = 35.0f;
     private static final float MOVE_MAX_YAW_ERROR = 65.0f;
     private static final float MAX_FREELOOK_YAW = 90.0f;
@@ -205,12 +207,9 @@ public final class WalkingController {
                 return;
             }
 
-            double dy = targetVec.y - playerPos.y;
-            boolean nearWaypoint = horizDistSq < 2.25 && Math.abs(dy) < 1.75;
-            boolean overshot = Math.abs(dy) < 1.75 && isPastWaypoint(playerPos, previous, targetVec, horizDistSq);
-            // Aim at uphill steps until the mount passes them, then avoid turning back.
-            boolean advanced = overshot || (nearWaypoint && (mount != null || dy <= 0.75));
-            if (advanced) {
+            boolean advanced = false;
+            while (shouldAdvance(playerPos, previous, targetVec, horizDistSq)) {
+                advanced = true;
                 if (++currentIndex >= activePath.size()) {
                     if (!destination.isEmpty()) {
                         finish(player, Component.translatable("message.nexus.arrived", destination));
@@ -219,8 +218,10 @@ public final class WalkingController {
                     }
                     return;
                 }
+                previous = targetVec;
                 targetVec = pathPoint(currentIndex);
                 distSq = playerPos.distanceToSqr(targetVec);
+                horizDistSq = targetVec.subtract(playerPos).horizontalDistanceSqr();
             }
 
             if (jumpCooldown > 0) jumpCooldown--;
@@ -237,16 +238,16 @@ public final class WalkingController {
 
             Vec3 lookVec = targetVec;
             boolean climbingStep = mount == null && targetVec.y - playerPos.y > 0.75;
-            if (!isRecovering(player) && !climbingStep && distSq < 9.0 && currentIndex + 1 < activePath.size()) {
+            if (!isRecovering(player) && !climbingStep && horizDistSq < 9.0 && currentIndex + 1 < activePath.size()) {
                 Vec3 nextVec = pathPoint(currentIndex + 1);
-                float progress = 1.0f - ((float) Math.sqrt(distSq) / 3.0f);
+                float progress = 1.0f - ((float) Math.sqrt(horizDistSq) / 3.0f);
                 lookVec = targetVec.lerp(nextVec, progress * 0.5f);
             }
 
             aimYaw(playerPos, lookVec);
             lastTargetPitch = pathPitch(playerPos);
             float yawError = yawError(player);
-            tightTurn = distSq < 9.0 && yawError > 25.0f;
+            tightTurn = horizDistSq < 9.0 && yawError > 25.0f;
 
             if (isAligning && yawError < 5.0f) {
                 beginMoving(mc.options);
@@ -427,18 +428,45 @@ public final class WalkingController {
             return new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
         }
 
+        private boolean shouldAdvance(Vec3 playerPos, Vec3 previous, Vec3 target, double horizDistSq) {
+            if (isPastWaypoint(playerPos, previous, target, horizDistSq)) return true;
+            // Aim at uphill steps until the player reaches them, then avoid turning back.
+            return horizDistSq < 2.25 && (mount != null || target.y - playerPos.y <= 0.75);
+        }
+
         private boolean isPastWaypoint(Vec3 playerPos, Vec3 previous, Vec3 target, double horizDistSq) {
-            Vec3 segment;
-            if (currentIndex > 0) {
-                segment = target.subtract(previous);
-            } else if (activePath.size() > 1) {
-                segment = pathPoint(1).subtract(target);
-            } else {
-                return horizDistSq < 0.64;
+            double ox = playerPos.x - target.x;
+            double oz = playerPos.z - target.z;
+            if (currentIndex == 0) {
+                if (activePath.size() <= 1) return horizDistSq < 0.64;
+                Vec3 next = pathPoint(1);
+                double outX = next.x - target.x;
+                double outZ = next.z - target.z;
+                if (outX * outX + outZ * outZ < 1e-6) return horizDistSq < 0.64;
+                return ox * outX + oz * outZ > 0.0;
             }
-            if (segment.horizontalDistanceSqr() < 1e-6) return horizDistSq < 0.64;
-            Vec3 overshoot = playerPos.subtract(target);
-            return overshoot.x * segment.x + overshoot.z * segment.z > 0.0;
+
+            double inX = target.x - previous.x;
+            double inZ = target.z - previous.z;
+            double inLenSq = inX * inX + inZ * inZ;
+            if (inLenSq < 1e-6) return horizDistSq < 0.64;
+            if (ox * inX + oz * inZ > 0.0) return true;
+            if (horizDistSq < CORNER_BISECTOR_RADIUS_SQ && currentIndex + 1 < activePath.size()) {
+                Vec3 next = pathPoint(currentIndex + 1);
+                double outX = next.x - target.x;
+                double outZ = next.z - target.z;
+                double outLenSq = outX * outX + outZ * outZ;
+                if (outLenSq >= 1e-6) {
+                    double inLen = Math.sqrt(inLenSq);
+                    double outLen = Math.sqrt(outLenSq);
+                    double bx = inX / inLen + outX / outLen;
+                    double bz = inZ / inLen + outZ / outLen;
+                    if (bx * bx + bz * bz > HAIRPIN_BISECTOR_LEN_SQ && ox * bx + oz * bz > 0.0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private void aimYaw(Vec3 playerPos, Vec3 target) {
