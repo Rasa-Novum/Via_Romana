@@ -335,8 +335,12 @@ public class GroupManagementScreen extends ParchmentScreen {
 
     @Override
     public void onClose() {
-        if (parent == null) super.onClose();
-        else parent.openDestinationPage();
+        if (draft != null) {
+            leaveEditMode();
+            return;
+        }
+        if (parent != null) parent.save();
+        super.onClose();
     }
 
 

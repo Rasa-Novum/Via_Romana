@@ -166,7 +166,8 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
 
     @Override
     public void onClose() {
-        parent.openDestinationPage();
+        parent.save();
+        super.onClose();
     }
 
     @Override

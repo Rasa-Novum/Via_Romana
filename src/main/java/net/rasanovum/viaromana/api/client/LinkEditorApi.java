@@ -9,7 +9,6 @@ import net.rasanovum.viaromana.path.KeyedRegistry;
 import net.rasanovum.viaromana.path.DestinationIcon;
 import net.rasanovum.viaromana.path.DestinationSettings;
 
-/** Returning to the editor preserves the draft without submitting it. */
 public final class LinkEditorApi {
     public interface Context {
         Screen parent();

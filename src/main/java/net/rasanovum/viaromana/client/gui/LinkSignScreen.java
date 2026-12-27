@@ -43,7 +43,6 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
     private final BlockPos nodePos;
     private final BlockPos signPos;
     private final String playerName;
-    private final boolean isSignLinked;
     private final UUID networkId;
 
     private TextBox destinationNameField;
@@ -60,6 +59,8 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
     private DestinationIcon icon;
     private boolean defaultIconUntouched;
     private BlockPos directTeleportTarget;
+    private @Nullable LinkRequest lastSubmitted;
+    private boolean unlinked;
 
     public LinkSignScreen(Player player, LinkRequest linkData, boolean isSignLinked) {
         super(Component.translatable("gui.viaromana.configure_sign_link.title"));
@@ -71,7 +72,7 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
         this.defaultIconUntouched = !isSignLinked && DestinationIcon.SIGNPOST.equals(icon);
         this.destinationName = linkData.settings().name();
         this.directTeleportTarget = linkData.settings().directTarget();
-        this.isSignLinked = isSignLinked;
+        this.lastSubmitted = isSignLinked ? linkData : null;
         var component = PathNetwork.TYPE.client().component(this.nodePos.asLong());
         this.networkId = component != null ? component.id() : null;
         DestinationSettings.GroupRef initialGroup = linkData.settings().group();
@@ -97,7 +98,10 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
                 destinationName, 50, value -> destinationName = value);
 
         addFormChoices(typeButtons, DestinationLinkType.values().stream().filter(DestinationLinkType::selectable).toList(),
-                USABLE_WIDTH / 2 - 40, DestinationLinkType::translationKey, "_button", selected -> linkType = selected);
+                USABLE_WIDTH / 2 - 40, DestinationLinkType::translationKey, "_button", selected -> {
+                    linkType = selected;
+                    save();
+                });
         selectChoice(typeButtons, linkType);
         
         this.iconButtonList = new IconButtonList<>(
@@ -105,28 +109,28 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
                 new ArrayList<>(DestinationIcon.values()), this.icon, selected -> {
                     icon = selected;
                     defaultIconUntouched = false;
+                    save();
                 },
                 (guiGraphics, destinationIcon, ix, iy, size) ->
                         GuiCompat.blit(guiGraphics, destinationIcon.texture(), ix, iy, 0, 0, size, size, size, size));
         this.addRenderableWidget(this.iconButtonList);
 
-        addRenderableWidget(new SignatureButton(usableX + 10, usableY + 146, USABLE_WIDTH - 100, playerName, this::confirmLinking));
-        
-        if (this.isSignLinked) {
-            Component unlinkLabel = Component.translatable("gui.viaromana.unlink_button");
-            int unlinkButtonWidth = Math.min(82, Math.max(60, ActionButton.preferredWidth(font, unlinkLabel, ActionButton.ICON_WIDTH)));
-            this.addRenderableWidget(new ActionButton(
-                    rightX(unlinkButtonWidth, 8), iconButtonList.getY() + iconButtonList.getHeight() + 2,
-                    unlinkButtonWidth, ACTION_HEIGHT,
-                    unlinkLabel,
-                    Component.translatable("gui.viaromana.unlink_tooltip"),
-                    () -> {
-                        SignEditHelper.submitUnlink(signPos);
-                        onClose();
-                    },
-                    RegistryCompat.getLocation("via_romana:textures/screens/element_unlink.png")
-            ));
-        }
+        addRenderableWidget(new SignatureButton(usableX + 10, usableY + 146, USABLE_WIDTH - 100, playerName, this::onClose));
+
+        Component unlinkLabel = Component.translatable("gui.viaromana.unlink_button");
+        int unlinkButtonWidth = Math.min(82, Math.max(60, ActionButton.preferredWidth(font, unlinkLabel, ActionButton.ICON_WIDTH)));
+        this.addRenderableWidget(new ActionButton(
+                rightX(unlinkButtonWidth, 8), iconButtonList.getY() + iconButtonList.getHeight() + 2,
+                unlinkButtonWidth, ACTION_HEIGHT,
+                unlinkLabel,
+                Component.translatable("gui.viaromana.unlink_tooltip"),
+                () -> {
+                    unlinked = true;
+                    if (lastSubmitted != null) SignEditHelper.submitUnlink(signPos);
+                    onClose();
+                },
+                RegistryCompat.getLocation("via_romana:textures/screens/element_unlink.png")
+        ));
 
         initEditorTabs(this, DESTINATION_PAGE);
         this.setInitialFocus(this.destinationNameField);
@@ -203,6 +207,7 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
         this.fallbackGroupName = groupId == null
                 ? null
                 : GroupStore.client().get(groupId).map(Group::name).orElse(null);
+        save();
     }
 
     void openDestinationPage() {
@@ -226,26 +231,34 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
 
     void applyDirectTeleportTarget(BlockPos target) {
         this.directTeleportTarget = target;
+        save();
     }
-    
-    private void confirmLinking() {
-        String finalName = this.destinationNameField.getValue().trim();
+
+    void save() {
+        if (unlinked) return;
+        String rawName = destinationNameField == null ? destinationName : destinationNameField.getValue();
+        String finalName = rawName.trim();
         if (finalName.isEmpty()) {
             finalName = Component.translatable("gui.viaromana.default_destination_name").getString();
         }
 
         LinkRequest linkData = new LinkRequest(signPos, nodePos,
                 new DestinationSettings(linkType, finalName, icon, resolvedGroup(), directTeleportTarget));
-
+        if (linkData.equals(lastSubmitted)) return;
         SignEditHelper.submitLink(linkData);
+        lastSubmitted = linkData;
+    }
 
-        this.onClose();
+    @Override
+    public void onClose() {
+        save();
+        super.onClose();
     }
 
     @Override
     protected boolean confirmForm() {
         if (!destinationNameField.isFocused()) return false;
-        confirmLinking();
+        onClose();
         return true;
     }
 

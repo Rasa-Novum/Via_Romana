@@ -139,7 +139,10 @@ abstract class ParchmentScreen extends CompatScreen {
 
             int x = selected ? tabX - 8 : tabX;
             AnimatedButton tab = new AnimatedButton(x, tabY, TAB_SIZE, Component.empty(), editor.pageTooltip(page),
-                    () -> page.open(editor), page.texture(), null, null, false, 1f);
+                    () -> {
+                        editor.save();
+                        page.open(editor);
+                    }, page.texture(), null, null, false, 1f);
             editorTabs.add(tab);
             if (selected) {
                 tab.setFrozen(true);
