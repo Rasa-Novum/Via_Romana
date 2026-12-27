@@ -2,6 +2,9 @@ import java.util.Properties
 import org.gradle.api.plugins.BasePluginExtension
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
+import org.gradle.api.tasks.bundling.Jar
 import org.gradle.language.jvm.tasks.ProcessResources
 
 val target = Properties().apply {
@@ -16,8 +19,11 @@ val artifactName = "$module-${project.name}"
 val loader = project.name.substringAfterLast('-')
 val targetJava = prop("java_version").toInt()
 
+val moduleKey = module.replace("-", "_")
 group = "net.rasanovum.${module.replace("-", "")}"
-version = "0.1.0"
+version = providers.gradleProperty("${moduleKey}_version").orNull
+    ?: moduleProperties.getProperty("mod.version")
+    ?: "0.1.0"
 configure<BasePluginExtension> { archivesName = artifactName }
 if (loader != "fabric" && module != "via-romapa") {
     // JarJar takes its coordinates from the selected variant, not the Maven publication.
@@ -76,9 +82,86 @@ tasks.named<ProcessResources>("processResources") {
     if (loader != "forge") exclude("META-INF/mods.toml")
     if (loader != "neoforge") exclude("META-INF/neoforge.mods.toml")
 }
+val isLegacyFabric = loader == "fabric" && !prop("deps.minecraft").startsWith("26.")
+
 configure<PublishingExtension> {
-    publications.create<MavenPublication>("library") {
+    repositories {
+        maven {
+            name = "local"
+            url = rootProject.layout.buildDirectory.dir("maven-repository").get().asFile.toURI()
+        }
+    }
+    val libraryPublication = publications.create<MavenPublication>("library") {
+        groupId = project.group.toString()
         artifactId = artifactName
-        from(components["java"])
+        version = project.version.toString()
+
+        pom.withXml {
+            val dependencies = asNode().appendNode("dependencies")
+            fun dependency(group: String, artifact: String, version: String, scope: String = "compile") {
+                val node = dependencies.appendNode("dependency")
+                node.appendNode("groupId", group)
+                node.appendNode("artifactId", artifact)
+                node.appendNode("version", version)
+                node.appendNode("scope", scope)
+            }
+            dependency("net.rasanovum.rosetta", "rosetta-${project.name}", prop("deps.rosetta"))
+            dependency("net.rasanovum.rosetta", "rosetta-networking-${project.name}", prop("deps.rosetta"))
+            when (module) {
+                "cartography" -> {
+                    dependency("com.h2database", "h2-mvstore", "2.3.232", scope = "runtime")
+                }
+                "nexus" -> {
+                    dependency("net.rasanovum.rosetta", "rosetta-attachments-${project.name}", prop("deps.rosetta"))
+                }
+                "via-romapa" -> {
+                    val cartographyVersion = providers.gradleProperty("cartography_version").orNull
+                        ?: Properties().apply {
+                            rootProject.file("artifacts/cartography/gradle.properties").inputStream().use(::load)
+                        }.getProperty("mod.version", "0.1.0")
+                    dependency("net.rasanovum.cartography", "cartography-${project.name}", cartographyVersion)
+                    dependency("net.rasanovum.rosetta", "rosetta-config-${project.name}", prop("deps.rosetta_config"))
+                }
+            }
+        }
+        pom {
+            name = "${prop("mod.name")} (${project.name})"
+            description = prop("mod.description")
+            url = "https://github.com/Rasa-Novum/Via_Romana"
+            developers {
+                prop("mod.authors").split(",").forEach { author ->
+                    developer { name = author.trim() }
+                }
+            }
+            licenses {
+                license {
+                    name = prop("mod.license")
+                    url = "https://github.com/Rasa-Novum/Via_Romana/blob/main/LICENSE.md"
+                }
+            }
+            scm {
+                connection = "scm:git:https://github.com/Rasa-Novum/Via_Romana.git"
+                developerConnection = "scm:git:ssh://github.com/Rasa-Novum/Via_Romana.git"
+                url = "https://github.com/Rasa-Novum/Via_Romana"
+            }
+        }
+    }
+    afterEvaluate {
+        val modJar = when {
+            isLegacyFabric -> tasks.named<AbstractArchiveTask>("remapJar")
+            loader == "forge" -> tasks.named<AbstractArchiveTask>("reobfJar")
+            else -> tasks.named<Jar>("jar")
+        }
+        val sourcesJar = if (isLegacyFabric) {
+            tasks.named<AbstractArchiveTask>("remapSourcesJar")
+        } else {
+            tasks.named<Jar>("sourcesJar")
+        }
+        libraryPublication.artifact(modJar) {
+            classifier = null
+        }
+        libraryPublication.artifact(sourcesJar) {
+            classifier = "sources"
+        }
     }
 }

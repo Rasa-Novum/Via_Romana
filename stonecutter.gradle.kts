@@ -59,6 +59,26 @@ for (project in stonecutter.versions) {
     }
 }
 
+val mavenTargets = stonecutter.versions.map { it.project }
+
+tasks.register("publishCartographyMavenArtifacts") {
+    group = "publishing"
+    description = "Publishes the supported Cartography jars into build/maven-repository."
+    dependsOn(mavenTargets.map { ":cartography:$it:publishLibraryPublicationToLocalRepository" })
+}
+
+tasks.register("publishNexusMavenArtifacts") {
+    group = "publishing"
+    description = "Publishes the supported Nexus jars into build/maven-repository."
+    dependsOn(mavenTargets.map { ":nexus:$it:publishLibraryPublicationToLocalRepository" })
+}
+
+tasks.register("publishMavenArtifacts") {
+    group = "publishing"
+    description = "Publishes the supported Cartography and Nexus jars into build/maven-repository."
+    dependsOn("publishCartographyMavenArtifacts", "publishNexusMavenArtifacts")
+}
+
 repositories { mavenCentral() }
 
 val checkstyleClasspath = configurations.create("checkstyleClasspath") {

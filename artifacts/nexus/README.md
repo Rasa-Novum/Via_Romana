@@ -2,7 +2,7 @@
 
 A level-scoped graph with typed records, routes and optional client replication. Via Romana bundles the matching target and Rosetta.
 
-`net.rasanovum.nexus:nexus-<target>:0.1.0` · `:nexus:<target>:publishToMavenLocal`
+`net.rasanovum.nexus:nexus-<target>:0.1.0` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishNexusMavenArtifacts` / `:nexus:<target>:publishToMavenLocal`
 
 ## Register a graph
 

@@ -2,7 +2,7 @@
 
 Terrain preparation, streaming and rendering for [all supported targets](../../README.md#development-targets). Requires Rosetta. Via Romana bundles the matching jar.
 
-`net.rasanovum.cartography:cartography-<target>:0.1.0` · `:cartography:<target>:publishToMavenLocal`
+`net.rasanovum.cartography:cartography-<target>:0.1.0` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishCartographyMavenArtifacts` / `:cartography:<target>:publishToMavenLocal`
 
 ## Preparing terrain
 
