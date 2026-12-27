@@ -503,7 +503,7 @@ public final class ServerMapManager {
 
     private void finishBatch() {
         if (batchCoarseChunks > 0 || batchDetailChunks > 0) {
-            Cartography.LOGGER.info(
+            Cartography.LOGGER.debug(
                     "Map preparation complete: {} regions ({} biome chunks in {} ms, {} world chunks in {} ms, disk read {} ms, save {} ms, {} ms total). Save breakdown: encode/write/lock {} ms, commit {} ms, sync {} ms; source load {} ms; {} durable commits.",
                     batchRegions.size(), batchCoarseChunks, TimeUnit.NANOSECONDS.toMillis(batchCoarseNanos),
                     batchDetailChunks, TimeUnit.NANOSECONDS.toMillis(batchDetailNanos),

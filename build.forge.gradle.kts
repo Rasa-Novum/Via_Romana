@@ -213,7 +213,7 @@ tasks.jar {
 }
 
 publishMods {
-    file = tasks.jar.get().archiveFile
+    file = tasks.named<Jar>("reobfJar").flatMap { it.archiveFile }
     changelog = rootProject.file("CHANGELOG.md").takeIf { it.exists() }?.readText() ?: "No changelog provided"
     type = BETA
     modLoaders.add("forge")

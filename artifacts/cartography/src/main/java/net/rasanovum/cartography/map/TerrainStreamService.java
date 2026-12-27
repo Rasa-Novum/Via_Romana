@@ -16,6 +16,7 @@ import net.rasanovum.rosetta.util.EntityCompat;
 public final class TerrainStreamService {
     private static final int DEFAULT_BYTES_PER_TICK = 128 * 1024;
     private static final int GLOBAL_BYTES_PER_TICK = 512 * 1024;
+    private static final int MANIFEST_RETRY_TICKS = 60;
     private static final TerrainStreamQueue.Budget READ_AHEAD = new TerrainStreamQueue.Budget(16 * 1024 * 1024);
     private static final Map<ServerLevel, Dimension> dimensions = new HashMap<>();
     private static final Map<UUID, Delivery> players = new LinkedHashMap<>();
@@ -48,6 +49,7 @@ public final class TerrainStreamService {
         int rate = DEFAULT_BYTES_PER_TICK;
         int offset;
         boolean acknowledged;
+        int manifestSentTick;
         boolean reset;
         final Map<Long, MapRegionVersion> manifest = new LinkedHashMap<>();
         final Set<Long> changes = new LinkedHashSet<>();
@@ -127,6 +129,7 @@ public final class TerrainStreamService {
         delivery.manifest.clear();
         delivery.sectionBatch = 0;
         delivery.acknowledged = false;
+        delivery.manifestSentTick = Integer.MIN_VALUE;
         dimensions.computeIfAbsent(delivery.level, ignored -> new Dimension());
     }
 
@@ -182,7 +185,7 @@ public final class TerrainStreamService {
         delivery.changes.clear();
     }
 
-    private static void sendManifestPages(Delivery delivery) {
+    private static void sendManifestPages(Delivery delivery, int tick) {
         int page = MapManifestS2C.PAGE_SIZE;
         for (int sent = 0; sent < 8 && manifestPages > 0; sent++) {
             boolean full = delivery.inventory != null;
@@ -212,7 +215,10 @@ public final class TerrainStreamService {
                     delivery.epoch, full ? delivery.part : 0, parts, delivery.reset, updated, removed), delivery.player);
             delivery.reset = false;
             manifestPages--;
-            if (full && ++delivery.part == parts) delivery.inventory = null;
+            if (full && ++delivery.part == parts) {
+                delivery.inventory = null;
+                delivery.manifestSentTick = tick;
+            }
         }
     }
 
@@ -325,8 +331,11 @@ public final class TerrainStreamService {
                 } else if (updated) {
                     state.manifestUpdates++;
                 }
+            } else if (!delivery.acknowledged && delivery.inventory == null
+                    && tick - delivery.manifestSentTick >= MANIFEST_RETRY_TICKS) {
+                publish(delivery, state);
             }
-            sendManifestPages(delivery);
+            sendManifestPages(delivery, tick);
         }
         int active = (int) players.values().stream()
                 .filter(delivery -> delivery.queue != null)
@@ -384,7 +393,7 @@ public final class TerrainStreamService {
         int pending = manager.pendingRegions();
         if (tick - state.lastReportTick >= 200
                 && (state.rebuilds > 0 || state.sentBytes > 0 || pending > 0 || activeDeliveries > 0)) {
-            Cartography.LOGGER.info("Map streaming since last report: {} manifest rebuilds in {} ms, authorization {} ms, {} acknowledged manifest updates, {} sections / {} bytes sent, {} regions pending prep, {} active deliveries, {} global read-ahead bytes.",
+            Cartography.LOGGER.debug("Map streaming since last report: {} manifest rebuilds in {} ms, authorization {} ms, {} acknowledged manifest updates, {} sections / {} bytes sent, {} regions pending prep, {} active deliveries, {} global read-ahead bytes.",
                     state.rebuilds, state.manifestNanos / 1_000_000, state.authorizationNanos / 1_000_000,
                     state.manifestUpdates, state.sentSections, state.sentBytes, pending, activeDeliveries, READ_AHEAD.bytes());
             state.lastReportTick = tick;

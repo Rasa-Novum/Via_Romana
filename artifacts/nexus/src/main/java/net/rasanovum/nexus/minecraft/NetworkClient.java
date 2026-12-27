@@ -13,7 +13,9 @@ import net.rasanovum.rosetta.entrypoint.RosettaClientEntrypoint;
 import net.rasanovum.rosetta.network.RosettaNetwork;
 
 final class NetworkClient implements RosettaClientEntrypoint {
+    private static final int SYNC_RETRY_TICKS = 100;
     private ClientLevel currentLevel;
+    private int pendingSyncTicks;
 
     @Override
     public void onDisconnect() {
@@ -29,7 +31,11 @@ final class NetworkClient implements RosettaClientEntrypoint {
     public void onEndClientTick() {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.getConnection() != null ? minecraft.level : null;
-        if (currentLevel != level) transition(level, false);
+        if (currentLevel != level) {
+            transition(level, false);
+        } else if (level != null) {
+            retryPendingSync(level);
+        }
         WalkingController.onClientTick();
     }
 
@@ -59,7 +65,29 @@ final class NetworkClient implements RosettaClientEntrypoint {
         NetworkEdits.clearClient();
         WalkingController.stopWalking();
         currentLevel = level;
+        pendingSyncTicks = 0;
         if (!disconnected) updateNetworks(level);
+    }
+
+    private void retryPendingSync(ClientLevel level) {
+        boolean anyPending = false;
+        for (MinecraftNetwork<?, ?> network : NetworkRuntime.networks()) {
+            if (network.synced() && !network.ready()) {
+                anyPending = true;
+                break;
+            }
+        }
+        if (!anyPending) {
+            pendingSyncTicks = 0;
+            return;
+        }
+        if (++pendingSyncTicks < SYNC_RETRY_TICKS) return;
+        pendingSyncTicks = 0;
+        for (MinecraftNetwork<?, ?> network : NetworkRuntime.networks()) {
+            if (network.synced() && !network.ready()) {
+                RosettaNetwork.sendToServer(network.beginClientSync(level.dimension()));
+            }
+        }
     }
 
     private void updateNetworks(ClientLevel level) {
