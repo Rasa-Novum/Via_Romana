@@ -81,14 +81,15 @@ final class TerrainProjectionTest {
         stagesAndBudgets(dir.resolve("staging.mv"), world);
         proceduralCoarseAppearance(dir.resolve("appearance.mv"), world);
         colourTransitions(dir.resolve("transitions.mv"), world);
-        System.out.println("TerrainProjectionTest passed: authorized sections, independent overview, stale world groups, ordinary replacement, revocation, epoch reset, palette invalidation");
+        System.out.println(
+                "TerrainProjectionTest passed: authorized sections, independent overview, stale world groups, ordinary replacement, revocation, epoch reset, palette invalidation");
     }
     private static void exactRegionMips(Path file, UUID world) throws IOException {
         var west = new MapRegion(-1, -1);
         var east = new MapRegion(0, -1);
         var manifest = new HashMap<Long, MapRegionVersion>();
         for (var region : List.of(west, east)) {
-            for (int chunk : new int[]{0, 1, 31, 32, 511, 512, 1023}) {
+            for (int chunk : new int[]{ 0, 1, 31, 32, 511, 512, 1023 }) {
                 int x = region.x * 32 + (chunk & 31);
                 int z = region.z * 32 + (chunk >>> 5);
                 region.setBiomeChunk(x, z, raster(24, 49, 75, 110));
@@ -125,7 +126,7 @@ final class TerrainProjectionTest {
         try (var client = new TerrainProjection(file, world, 1, budget)) {
             client.authorize(2, manifest, true);
             assert client.decodedBytes() == 0;
-            for (int level : new int[]{7, 8, 9}) {
+            for (int level : new int[]{ 7, 8, 9 }) {
                 int edge = 1 << (9 - level);
                 var cells = client.cellGrid(-edge, -edge, edge * 2, edge, level, () -> true);
                 for (int z = 0; z < edge; z++) {
@@ -189,7 +190,7 @@ final class TerrainProjectionTest {
     }
 
     private static void verifyBulkReads(TerrainProjection client, MapRegion region) throws IOException {
-        for (int level : new int[]{3, 4, 6, 8, 9, 12}) {
+        for (int level : new int[]{ 3, 4, 6, 8, 9, 12 }) {
             int x0 = (-512 >> level) - 2;
             int z0 = (1024 >> level) - 2;
             int width = 11;
@@ -270,7 +271,8 @@ final class TerrainProjectionTest {
             client.authorize(1, manifest(region), true);
             assert client.acceptRegionSection(1, 0, 0, region.encodeBiomeRegion(), false);
             assert client.acceptRegionSection(1, 0, 0, region.worldRegion().encodeOverview(), true);
-            for (int group : new int[]{0, 1, 8, 9}) assert client.acceptWorldGroup(1, 0, 0, group, region.worldRegion().encodeGroup(group));
+            for (int group : new int[]{ 0, 1, 8, 9 })
+                assert client.acceptWorldGroup(1, 0, 0, group, region.worldRegion().encodeGroup(group));
             var stage = new net.rasanovum.cartography.map.TerrainTileStage(client);
             var tile = stage.prepare(TerrainTile.Key.at(0, 0, 0), () -> true);
             assert tile.resolved()[tile.index(24, 24)] == packedColor(42);
@@ -302,7 +304,7 @@ final class TerrainProjectionTest {
             assert client.acceptRegionSection(1, 0, 0, region.encodeBiomeRegion(), false);
             assert client.acceptRegionSection(1, 0, 0, region.worldRegion().encodeOverview(), true);
             var stage = new net.rasanovum.cartography.map.TerrainTileStage(client);
-            for (int level : new int[]{3, 4}) {
+            for (int level : new int[]{ 3, 4 }) {
                 long[] times = new long[9];
                 for (int i = -3; i < times.length; i++) {
                     long t = System.nanoTime();

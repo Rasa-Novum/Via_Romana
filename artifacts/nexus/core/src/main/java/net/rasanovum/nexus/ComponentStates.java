@@ -16,9 +16,7 @@ public final class ComponentStates<N extends NetworkNode, S> {
         this(graph, factory, (component, state) -> {}, (id, state) -> {});
     }
 
-    public ComponentStates(
-            NetworkGraph<N> graph, Function<NetworkGraph.Component, S> factory,
-            BiConsumer<NetworkGraph.Component, S> onUpdate, BiConsumer<UUID, S> onRemove) {
+    public ComponentStates(NetworkGraph<N> graph, Function<NetworkGraph.Component, S> factory, BiConsumer<NetworkGraph.Component, S> onUpdate, BiConsumer<UUID, S> onRemove) {
         this.graph = Objects.requireNonNull(graph, "graph");
         this.factory = Objects.requireNonNull(factory, "factory");
         this.onUpdate = Objects.requireNonNull(onUpdate, "onUpdate");

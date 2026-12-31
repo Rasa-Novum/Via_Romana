@@ -20,7 +20,8 @@ public final class TerrainPyramid {
     static {
         for (int i = 0; i < LINEAR.length; i++) {
             double s = i / 255.0;
-            LINEAR[i] = (int) Math.round(LINEAR_MAX * (s <= 0.04045 ? s / 12.92
+            LINEAR[i] = (int) Math.round(LINEAR_MAX * (s <= 0.04045
+                    ? s / 12.92
                     : Math.pow((s + 0.055) / 1.055, 2.4)));
         }
     }
@@ -37,7 +38,7 @@ public final class TerrainPyramid {
 
     // Even the largest linear channel sum (2047 * 2^52) fits in a signed long.
     public record Sum(long known, long r, long g, long b, long water,
-               long observed, long light, int maxLight) {
+            long observed, long light, int maxLight) {
         public static final Sum EMPTY = new Sum(0, 0, 0, 0, 0, 0, 0, 0);
 
         public Sum {
@@ -75,7 +76,8 @@ public final class TerrainPyramid {
         public static final Cell EMPTY = new Cell(Sum.EMPTY, Sum.EMPTY);
 
         public Cell {
-            if (biome.observed != 0 || biome.known > resolved.known || resolved.observed == 0 && !biome.equals(resolved)) throw new IllegalArgumentException("Incoherent coverage");
+            if (biome.observed != 0 || biome.known > resolved.known || resolved.observed == 0 && !biome.equals(resolved))
+                throw new IllegalArgumentException("Incoherent coverage");
         }
 
         public Cell plus(Cell other) {
@@ -123,7 +125,8 @@ public final class TerrainPyramid {
     public record Bounds(long x0, long z0, long x1, long z1) {
         public Bounds {
             if (x0 >= x1 || z0 >= z1 || x0 < Integer.MIN_VALUE || z0 < Integer.MIN_VALUE
-                    || x1 > (1L << 31) || z1 > (1L << 31)) throw new IllegalArgumentException("World bounds");
+                    || x1 > (1L << 31) || z1 > (1L << 31))
+                throw new IllegalArgumentException("World bounds");
         }
 
         public boolean intersects(Key key) {

@@ -1,36 +1,33 @@
 package net.rasanovum.viaromana.command;
 
-import net.rasanovum.viaromana.path.PathMaps;
-import eu.midnightdust.lib.config.MidnightConfig;
-import net.rasanovum.rosetta.permission.PermissionNode;
-import net.rasanovum.viaromana.ViaRomanaPermissions;
+import static com.mojang.brigadier.arguments.BoolArgumentType.bool;
+import static com.mojang.brigadier.arguments.BoolArgumentType.getBool;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.rasanovum.viaromana.ViaRomana;
-import net.rasanovum.viaromana.path.PathGraph;
-
-import com.mojang.authlib.GameProfile;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import net.minecraft.commands.arguments.GameProfileArgument;
-
-import net.rasanovum.rosetta.network.RosettaNetwork;
-import net.rasanovum.viaromana.group.GroupStore;
-import net.rasanovum.viaromana.network.packets.OpenGroupLedgerS2C;
-import net.rasanovum.viaromana.path.PathNetwork;
-
-import java.util.UUID;
+import eu.midnightdust.lib.config.MidnightConfig;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.GameProfileArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.rasanovum.rosetta.network.RosettaNetwork;
+import net.rasanovum.rosetta.permission.PermissionNode;
+import net.rasanovum.rosetta.util.CommandCompat;
+import net.rasanovum.viaromana.ViaRomana;
+import net.rasanovum.viaromana.ViaRomanaPermissions;
+import net.rasanovum.viaromana.group.GroupStore;
+import net.rasanovum.viaromana.network.packets.OpenGroupLedgerS2C;
+import net.rasanovum.viaromana.path.PathGraph;
+import net.rasanovum.viaromana.path.PathMaps;
+import net.rasanovum.viaromana.path.PathNetwork;
 
 public class ViaRomanaCommands {
 
@@ -44,8 +41,8 @@ public class ViaRomanaCommands {
                         .then(Commands.literal("claim")
                                 .then(Commands.argument("player", GameProfileArgument.gameProfile())
                                         .executes(ctx -> convertOwnership(ctx, false))
-                                        .then(Commands.argument("overwrite", BoolArgumentType.bool())
-                                                .executes(ctx -> convertOwnership(ctx, BoolArgumentType.getBool(ctx, "overwrite")))))))
+                                        .then(Commands.argument("overwrite", bool())
+                                                .executes(ctx -> convertOwnership(ctx, getBool(ctx, "overwrite")))))))
                 .then(adminLiteral("map", ViaRomanaPermissions.MAP_COMMAND)
                         .then(Commands.literal("refresh")
                                 .executes(ViaRomanaCommands::regenerateMaps)
@@ -60,7 +57,7 @@ public class ViaRomanaCommands {
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> adminLiteral(String name, PermissionNode node) {
-        return Commands.literal(name).requires(node::test);
+        return Commands.literal(name).requires(node.requirement());
     }
 
     private static int openGroupsLedger(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -77,7 +74,8 @@ public class ViaRomanaCommands {
         PathGraph graph = PathNetwork.TYPE.server(level);
         int count = graph.size();
         graph.clear();
-        context.getSource().sendSuccess(() -> Component.literal("Cleared all path data (" + count + " nodes, server + all clients)"), true);
+        CommandCompat.sendSuccess(context.getSource(),
+                () -> Component.literal("Cleared all path data (" + count + " nodes, server + all clients)"), true);
         return count;
     }
 
@@ -89,19 +87,12 @@ public class ViaRomanaCommands {
             return 0;
         }
 
-        //? if >=26.1 {
-        /*var profile = profiles.iterator().next();
-        UUID profileId = profile.id();
-        String profileName = profile.name();
-        *///?} else {
-        GameProfile profile = profiles.iterator().next();
-        UUID profileId = profile.getId();
-        String profileName = profile.getName();
-        //?}
+        var profile = profiles.iterator().next();
         ServerLevel level = source.getLevel();
-        int claimed = PathNetwork.TYPE.server(level).claimNodes(profileId, overwrite);
+        int claimed = PathNetwork.TYPE.server(level).claimNodes(CommandCompat.profileId(profile), overwrite);
 
-        source.sendSuccess(() -> Component.translatable("command.via_romana.ownership_converted", claimed, profileName), true);
+        CommandCompat.sendSuccess(source,
+                () -> Component.translatable("command.via_romana.ownership_converted", claimed, CommandCompat.profileName(profile)), true);
         return claimed;
     }
 
@@ -117,9 +108,8 @@ public class ViaRomanaCommands {
                 () -> PathMaps.refreshBiomes(source.getLevel().getServer()));
     }
 
-    private static int refresh(CommandSourceStack source, String starting, String success,
-                               Supplier<CompletableFuture<Void>> prepare) {
-        source.sendSuccess(() -> Component.translatable(starting), true);
+    private static int refresh(CommandSourceStack source, String starting, String success, Supplier<CompletableFuture<Void>> prepare) {
+        CommandCompat.sendSuccess(source, () -> Component.translatable(starting), true);
         CompletableFuture<Void> preparation;
         try {
             preparation = prepare.get();
@@ -127,11 +117,11 @@ public class ViaRomanaCommands {
             preparation = CompletableFuture.failedFuture(error);
         }
         preparation.whenCompleteAsync((unused, error) -> {
+            Throwable cause = error instanceof CompletionException ? error.getCause() : error;
             if (error == null) {
-                source.sendSuccess(() -> Component.translatable(success), true);
-            } else if (error instanceof CancellationException
-                    || error instanceof CompletionException && error.getCause() instanceof CancellationException) {
-                source.sendSuccess(() -> Component.translatable("command.via_romana.refresh_cancelled"), false);
+                CommandCompat.sendSuccess(source, () -> Component.translatable(success), true);
+            } else if (cause instanceof CancellationException) {
+                CommandCompat.sendSuccess(source, () -> Component.translatable("command.via_romana.refresh_cancelled"), false);
             } else {
                 ViaRomana.LOGGER.error("Map refresh failed", error);
                 source.sendFailure(Component.translatable("command.via_romana.refresh_failed"));
@@ -143,7 +133,7 @@ public class ViaRomanaCommands {
     private static int reloadConfig(CommandSourceStack source) {
         MidnightConfig.configInstances.get(ViaRomana.MODID).loadValuesFromJson();
         ViaRomanaPermissions.syncAll(source.getLevel().getServer());
-        source.sendSuccess(() -> Component.translatable("command.via_romana.config_reloaded"), true);
+        CommandCompat.sendSuccess(source, () -> Component.translatable("command.via_romana.config_reloaded"), true);
         return 1;
     }
 }

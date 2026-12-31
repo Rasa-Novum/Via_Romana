@@ -1,7 +1,6 @@
 package net.rasanovum.viaromana.addons.builtin.charting;
 
 import java.lang.ref.WeakReference;
-import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -23,7 +22,6 @@ import net.rasanovum.viaromana.client.data.ChartingSession;
 import net.rasanovum.viaromana.client.data.ClientGraphContext;
 import net.rasanovum.viaromana.network.ServerRequestValidator;
 import net.rasanovum.viaromana.network.packets.ChartVisitC2S;
-import net.rasanovum.viaromana.network.packets.PreProcessChunksC2S;
 import net.rasanovum.viaromana.path.Node;
 import net.rasanovum.viaromana.path.Node.NodeData;
 import net.rasanovum.viaromana.path.PathGraph;
@@ -32,7 +30,6 @@ import net.rasanovum.viaromana.util.PathUtils;
 
 public class WalkingChartingMode implements ChartingMode {
     private static final ResourceLocation ID = RegistryCompat.getLocation("via_romana:walking_charting");
-    private static final int PREPROCESS_INTERVAL = 5;
     private WeakReference<LocalPlayer> activePlayer;
 
     @Override
@@ -233,11 +230,6 @@ public class WalkingChartingMode implements ChartingMode {
         charting.addSample(sample);
         RosettaNetwork.sendToServer(new ChartVisitC2S(kind, sample.pos(), BlockPos.ZERO));
         if (Math.random() > 0.9) playCartographySound(level, player);
-
-        List<NodeData> tempNodes = charting.getPreviewNodes();
-        if (tempNodes.size() == 2 || tempNodes.size() % PREPROCESS_INTERVAL == 0) {
-            RosettaNetwork.sendToServer(new PreProcessChunksC2S(tempNodes));
-        }
     }
 
     private static void playCartographySound(ClientLevel level, LocalPlayer player) {

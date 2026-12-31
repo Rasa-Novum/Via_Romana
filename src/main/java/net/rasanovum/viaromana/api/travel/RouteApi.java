@@ -31,9 +31,12 @@ public final class RouteApi {
                 return path;
             }
 
-            @Override public boolean isEmpty() { return false; }
-            @Override public int size() { return path().size(); }
-            @Override public Node get(int index) { return path().get(index); }
+            @Override
+            public boolean isEmpty() { return false; }
+            @Override
+            public int size() { return path().size(); }
+            @Override
+            public Node get(int index) { return path().get(index); }
         }
 
         public static RoutePlan empty() {
@@ -44,9 +47,7 @@ public final class RouteApi {
             return nodes.stream().map(Node::getBlockPos).toList();
         }
 
-        public boolean isEmpty() {
-            return nodes.isEmpty();
-        }
+        public boolean isEmpty() { return nodes.isEmpty(); }
 
         public double distance() {
             if (nodes instanceof DeferredNodes deferred) return deferred.distance;
@@ -58,10 +59,5 @@ public final class RouteApi {
             }
             return distance;
         }
-    }
-
-    @FunctionalInterface
-    public interface RouteResolver {
-        RoutePlan resolve();
     }
 }

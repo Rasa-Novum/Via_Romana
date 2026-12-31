@@ -13,7 +13,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.rasanovum.viaromana.ViaRomanaPermissions;
 import net.rasanovum.viaromana.ViaRomanaConfig;
+import net.rasanovum.viaromana.api.charting.ChartingApi;
 import net.rasanovum.viaromana.map.PathMapBounds;
+import net.rasanovum.viaromana.path.PathMaps;
+import net.rasanovum.viaromana.path.ScopeNetwork;
 import net.rasanovum.viaromana.path.Node.NodeData;
 import net.rasanovum.viaromana.path.NodeType;
 import net.rasanovum.viaromana.network.packets.ChartVisitC2S;
@@ -24,10 +27,13 @@ import net.rasanovum.viaromana.util.PathUtils;
 
 public final class ServerRequestValidator {
     private static final double INTERACTION_DISTANCE_SQR = 64.0D;
+    private static final int PREPROCESS_INTERVAL = 5;
     private static final int MAX_PREPROCESS_CHUNKS = 8192;
     private static final Map<UUID, PlayerRequests> PLAYERS = new HashMap<>();
 
-    private enum Request { GROUP, DESTINATIONS, PREPROCESS }
+    private enum Request {
+        GROUP, DESTINATIONS, PREPROCESS
+    }
 
     private static final class PlayerRequests {
         final Map<Request, Long> last = new EnumMap<>(Request.class);
@@ -42,8 +48,22 @@ public final class ServerRequestValidator {
         final ServerLevel level;
         final List<NodeData> samples = new ArrayList<>();
         final Map<BlockPos, BlockPos> signs = new HashMap<>();
+        final ScopeNetwork.PositionStats positions = new ScopeNetwork.PositionStats();
+        int prepared;
 
         Visits(ServerLevel level) { this.level = level; }
+
+        BlockPos lastPosition() { return samples.get(samples.size() - 1).pos(); }
+
+        String extentRejection(ServerPlayer player) {
+            if (!PathUtils.isWithinChartReach(player, lastPosition())) {
+                return "final node is more than " + PathUtils.maxChartSegmentDistance() + " blocks from the player";
+            }
+            long chunks = PathMapBounds.paddedBounds(positions.bounds()).coverage().chunks();
+            return chunks > MAX_PREPROCESS_CHUNKS
+                    ? "padded map coverage exceeds " + MAX_PREPROCESS_CHUNKS + " chunks (was " + chunks + ")"
+                    : null;
+        }
     }
 
     private ServerRequestValidator() {}
@@ -55,7 +75,8 @@ public final class ServerRequestValidator {
         if (start || visit.kind() == ChartVisitC2S.Kind.CANCEL) state.visits = null;
         if (visit.kind() == ChartVisitC2S.Kind.CANCEL) return;
         if (!player.isAlive() || PathUtils.isInvalidDimension(level)
-                || !ViaRomanaPermissions.has(player, ViaRomanaPermissions.CHARTING)) return;
+                || !ViaRomanaPermissions.has(player, ViaRomanaPermissions.CHARTING))
+            return;
         Visits visits = start ? new Visits(level) : state.visits;
         if (visits == null || visits.level != level) return;
         BlockPos node = visit.node();
@@ -65,7 +86,8 @@ public final class ServerRequestValidator {
             if (visits.signs.size() >= NodeData.MAX_NODES || !canInteract(player, visit.sign())
                     || !LinkHandler.isSignBlock(level, visit.sign())
                     || !LinkHandler.withinLinkRange(node, visit.sign())
-                    || !LinkHandler.canEditDestination(player, graph, node.asLong())) return;
+                    || !LinkHandler.canEditDestination(player, graph, node.asLong()))
+                return;
             visits.signs.put(visit.sign(), node);
             return;
         }
@@ -74,8 +96,23 @@ public final class ServerRequestValidator {
         if (existing == null && !PathUtils.infrastructureLoaded(level, node)) return;
         float quality = existing == null ? PathUtils.calculateInfrastructureQuality(level, node) : existing.getQuality();
         if (existing == null && quality < ViaRomanaConfig.path_quality_threshold) return;
+        if (!validQuality(quality) || (!start && tooFar(visits.lastPosition(), node, PathUtils.maxChartSegmentDistance()))) return;
         visits.samples.add(new NodeData(node, quality, NodeType.TELEPORT));
+        visits.positions.add(node);
         if (start) state.visits = visits;
+        preprocess(player, visits);
+    }
+
+    private static void preprocess(ServerPlayer player, Visits visits) {
+        int count = visits.samples.size();
+        if (count != 2 && count % PREPROCESS_INTERVAL != 0) return;
+        if (visits.extentRejection(player) != null || !allow(player, Request.PREPROCESS, 20)) return;
+        if (ChartingApi.hasRules()) {
+            ChartingApi.observe(visits.level, player, visits.samples.stream()
+                    .map(sample -> new NodeData(sample.pos(), sample.quality(), NodeType.CHARTING_PREVIEW)).toList());
+        }
+        PathMaps.preparePreview(visits.level, visits.positions.bounds(), visits.samples.subList(visits.prepared, count));
+        visits.prepared = count;
     }
 
     public static boolean visitedSign(ServerPlayer player, BlockPos sign, BlockPos node) {
@@ -114,7 +151,15 @@ public final class ServerRequestValidator {
                 && player.distanceToSqr(Vec3.atCenterOf(pos)) <= INTERACTION_DISTANCE_SQR;
     }
 
-    public static String chartNodesRejectionReason(ServerPlayer player, List<NodeData> nodes, boolean preprocess) {
+    private static boolean validQuality(float quality) {
+        return quality >= 0 && quality <= 1;
+    }
+
+    private static boolean tooFar(BlockPos from, BlockPos to, double max) {
+        return from.distSqr(to) > max * max;
+    }
+
+    public static String chartNodesRejectionReason(ServerPlayer player, List<NodeData> nodes) {
         if (!ViaRomanaPermissions.has(player, ViaRomanaPermissions.CHARTING)) {
             return "requires permission " + ViaRomanaPermissions.CHARTING.id();
         }
@@ -127,39 +172,18 @@ public final class ServerRequestValidator {
             return "no matching charting session";
         }
         double maxSegment = PathUtils.maxChartSegmentDistance();
-        double maxSegmentSqr = maxSegment * maxSegment;
-        BlockPos previous = null;
-
         for (int i = 0; i < nodes.size(); i++) {
             NodeData node = nodes.get(i);
             if (!visits.samples.get(i).pos().equals(node.pos())) return "unverified chart sample";
-            if (node.type() != (preprocess ? NodeType.CHARTING_PREVIEW : NodeType.TELEPORT)) {
-                return "invalid walking sample type";
-            }
-            if (!Float.isFinite(node.quality()) || node.quality() < 0.0F || node.quality() > 1.0F) {
-                return "node " + i + " has invalid quality " + node.quality();
-            }
-            if (previous != null && previous.distSqr(node.pos()) > maxSegmentSqr) {
+            if (node.type() != NodeType.TELEPORT) return "invalid walking sample type";
+            if (!validQuality(node.quality())) return "node " + i + " has invalid quality " + node.quality();
+            if (i > 0 && tooFar(nodes.get(i - 1).pos(), node.pos(), maxSegment)) {
                 return "segment " + (i - 1) + "-" + i + " exceeds the " + maxSegment + " block limit";
             }
-            previous = node.pos();
         }
+        String rejection = visits.extentRejection(player);
+        if (rejection != null) return rejection;
 
-        if (!PathUtils.isWithinChartReach(player, nodes.get(nodes.size() - 1).pos())) {
-            return "final node is more than " + maxSegment + " blocks from the player";
-        }
-        long area = PathMapBounds.calculateMapBounds(
-                        nodes.stream().map(node -> node.pos().asLong()).toList())
-                .coverage()
-                .chunks();
-        if (area > MAX_PREPROCESS_CHUNKS) {
-            return "padded map coverage exceeds " + MAX_PREPROCESS_CHUNKS + " chunks (was " + area + ")";
-        }
-
-        if (preprocess) {
-            return allow(player, Request.PREPROCESS, 20)
-                    ? null : "preprocess request rate limit exceeded";
-        }
         PathGraph graph = PathNetwork.TYPE.server(level);
         if (!graph.available()) return "path graph unavailable";
         for (NodeData node : nodes) {

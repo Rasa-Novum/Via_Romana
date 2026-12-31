@@ -36,7 +36,7 @@ public final class MapOverlayTintTest {
         Minecraft minecraft = Minecraft.getInstance();
         assert sample(minecraft, 0).equals(LightTint.WHITE);
 
-        var effects = new DimensionSpecialEffects(Float.NaN, new float[] {1.0f, 0.5f, 0.25f, 0.8f});
+        var effects = new DimensionSpecialEffects(Float.NaN, new float[]{ 1.0f, 0.5f, 0.25f, 0.8f });
         minecraft.level = new ClientLevel(effects, new Vec3(0, 0, 0), new DimensionType(true),
                 0.4f, 0, 0.9f, 0.0f);
         minecraft.gameRenderer = new GameRenderer(null);

@@ -5,8 +5,7 @@ import java.util.*;
 final class SparseSelectionSpike {
     record Slice(TerrainPyramid.Key footprint, TerrainPyramid.Key representation) {}
 
-    static List<Slice> select(TerrainPyramid.Pyramid tree, Set<TerrainPyramid.Key> ready,
-                              TerrainPyramid.Bounds bounds, int target) {
+    static List<Slice> select(TerrainPyramid.Pyramid tree, Set<TerrainPyramid.Key> ready, TerrainPyramid.Bounds bounds, int target) {
         var branches = new HashSet<TerrainPyramid.Key>();
         for (var key : ready) {
             while (key.level() < TerrainPyramid.MAX_LEVEL) {
@@ -25,10 +24,7 @@ final class SparseSelectionSpike {
         return slices;
     }
 
-    private static void select(TerrainPyramid.Pyramid tree, Set<TerrainPyramid.Key> ready,
-                               Set<TerrainPyramid.Key> branches, TerrainPyramid.Key key,
-                               TerrainPyramid.Key fallback, TerrainPyramid.Bounds bounds,
-                               int target, List<Slice> output) {
+    private static void select(TerrainPyramid.Pyramid tree, Set<TerrainPyramid.Key> ready, Set<TerrainPyramid.Key> branches, TerrainPyramid.Key key, TerrainPyramid.Key fallback, TerrainPyramid.Bounds bounds, int target, List<Slice> output) {
         if (!bounds.intersects(key) || tree.get(key).resolved().known() == 0) return;
         if (ready.contains(key)) fallback = key;
         // Below the desired resolution, only descend if there is no usable coarser representation.
@@ -47,8 +43,7 @@ final class SparseSelectionSpike {
         return shift >= 0 && (child.x() >> shift) == area.x() && (child.z() >> shift) == area.z();
     }
 
-    static void checkCoverage(Set<TerrainPyramid.Key> leaves, Set<TerrainPyramid.Key> ready,
-                              TerrainPyramid.Bounds bounds, List<Slice> slices) {
+    static void checkCoverage(Set<TerrainPyramid.Key> leaves, Set<TerrainPyramid.Key> ready, TerrainPyramid.Bounds bounds, List<Slice> slices) {
         for (int i = 0; i < slices.size(); i++) {
             var a = slices.get(i);
             if (!ready.contains(a.representation()) || !contains(a.representation(), a.footprint())) {

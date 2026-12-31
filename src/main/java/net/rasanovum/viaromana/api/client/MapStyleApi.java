@@ -25,6 +25,8 @@ public final class MapStyleApi {
         orderedProviders = PROVIDERS.ordered(Comparator.comparingInt(Provider::priority).reversed());
     }
 
+    public static boolean hasProviders() { return !orderedProviders.isEmpty(); }
+
     public static boolean dashed(PathGraph graph, long a, long b) {
         for (Provider provider : orderedProviders) {
             Boolean dashed = provider.dashed(graph, Math.min(a, b), Math.max(a, b));

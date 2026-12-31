@@ -32,12 +32,9 @@ public class IconButtonList<T> extends CompatWidget {
     private static final int PAGE_BUTTON_TEXTURE_WIDTH = 17;
     private static final int PAGE_BUTTON_TEXTURE_HEIGHT = 10;
     private static final int PAGE_BUTTON_GAP = 8;
-    private static final ResourceLocation CIRCLE_TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/screens/element_circle.png");
-    private static final ResourceLocation BACK_TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/screens/element_back.png");
-    private static final ResourceLocation NEXT_TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/screens/element_next.png");
+    private static final ResourceLocation CIRCLE_TEXTURE = RegistryCompat.getLocation("via_romana:textures/screens/element_circle.png");
+    private static final ResourceLocation BACK_TEXTURE = RegistryCompat.getLocation("via_romana:textures/screens/element_back.png");
+    private static final ResourceLocation NEXT_TEXTURE = RegistryCompat.getLocation("via_romana:textures/screens/element_next.png");
 
     private final List<T> items = new ArrayList<>();
     private final Consumer<T> onSelect;
@@ -45,8 +42,7 @@ public class IconButtonList<T> extends CompatWidget {
     private T selectedItem;
     private int page;
 
-    public IconButtonList(
-            int x, int y, List<T> items, @Nullable T selectedItem, Consumer<T> onSelect, CellRenderer<T> renderer) {
+    public IconButtonList(int x, int y, List<T> items, @Nullable T selectedItem, Consumer<T> onSelect, CellRenderer<T> renderer) {
         super(x, y, COLUMNS * CIRCLE_SIZE, ROWS * CIRCLE_SIZE + PAGE_BUTTON_HEIGHT, Component.empty());
         this.onSelect = onSelect;
         this.renderer = renderer;
@@ -125,7 +121,8 @@ public class IconButtonList<T> extends CompatWidget {
             if (Objects.equals(item, this.selectedItem)) {
                 GuiCompat.blit(guiGraphics, CIRCLE_TEXTURE, cellX, cellY, 0, 0, CIRCLE_SIZE, CIRCLE_SIZE, CIRCLE_SIZE, CIRCLE_SIZE);
             } else if (i == hoveredIndex) {
-                GuiCompat.blit(guiGraphics, CIRCLE_TEXTURE, cellX, cellY, 0, 0, CIRCLE_SIZE, CIRCLE_SIZE, CIRCLE_SIZE, CIRCLE_SIZE, 0x4DFFFFFF);
+                GuiCompat.blit(guiGraphics, CIRCLE_TEXTURE, cellX, cellY, 0, 0, CIRCLE_SIZE, CIRCLE_SIZE, CIRCLE_SIZE, CIRCLE_SIZE,
+                        0x4DFFFFFF);
             }
         }
 

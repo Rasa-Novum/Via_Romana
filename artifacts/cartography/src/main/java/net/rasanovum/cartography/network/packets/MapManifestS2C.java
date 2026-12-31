@@ -22,14 +22,17 @@ public record MapManifestS2C(
         int parts,
         boolean reset,
         List<MapRegionVersion> regions, List<Long> removed)
-        implements RosettaPacket {
+        implements
+            RosettaPacket {
     public static final int PAGE_SIZE = 256;
     public static final int MAX_REGIONS = MapCoverage.MAX_REGIONS;
 
     public MapManifestS2C {
         if (regions.size() > PAGE_SIZE || removed.size() > PAGE_SIZE || parts < 0
-                || (parts == 0 ? part != 0 || reset : parts > MAX_REGIONS / PAGE_SIZE
-                        || part < 0 || part >= parts || !removed.isEmpty())) {
+                || (parts == 0
+                        ? part != 0 || reset
+                        : parts > MAX_REGIONS / PAGE_SIZE
+                                || part < 0 || part >= parts || !removed.isEmpty())) {
             throw new IllegalArgumentException("Invalid map manifest");
         }
         regions = List.copyOf(regions);

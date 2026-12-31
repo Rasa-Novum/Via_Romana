@@ -5,9 +5,10 @@ import java.util.*;
 import net.rasanovum.rosetta.network.RosettaNetwork;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
-import net.rasanovum.rosetta.client.gui.CompatScreen;
+import net.rasanovum.viaromana.client.gui.ViaRomanaScreen;
 import net.rasanovum.rosetta.client.gui.MouseInput;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -15,6 +16,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.rasanovum.viaromana.ViaRomana;
 import net.rasanovum.viaromana.ViaRomanaConfig;
 import net.rasanovum.viaromana.client.map.MapScope;
+import net.rasanovum.viaromana.client.map.MapScope.DestinationMarker;
+import net.rasanovum.viaromana.client.map.MapScope.GroupMarker;
 import net.rasanovum.viaromana.client.map.MapScope.MapElement;
 import net.rasanovum.viaromana.client.map.PathMapStyle;
 import net.rasanovum.cartography.client.gui.MapCoordinateSystem;
@@ -23,8 +26,8 @@ import net.rasanovum.cartography.client.gui.MapRenderer;
 import net.rasanovum.cartography.client.gui.MapViewport;
 import net.rasanovum.cartography.client.map.MapViewportConfig;
 import net.rasanovum.cartography.client.map.MapVectorLayer;
-import net.rasanovum.viaromana.api.client.travel.DestinationOption;
 import net.rasanovum.viaromana.api.client.travel.DestinationPickerContext;
+import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationOption;
 import net.rasanovum.viaromana.api.group.Group;
 import net.rasanovum.viaromana.client.ClientAddonRegistry;
 import net.rasanovum.viaromana.client.FadeManager;
@@ -33,10 +36,8 @@ import net.rasanovum.viaromana.client.data.ClientGraphContext;
 import net.rasanovum.viaromana.client.gui.GuiConstants;
 import net.rasanovum.viaromana.client.gui.MapDestinationOverlay;
 import net.rasanovum.viaromana.client.gui.MapViewportController;
-import net.rasanovum.viaromana.group.GroupStore;
 import net.rasanovum.cartography.util.PerformanceEvent;
 import net.rasanovum.rosetta.client.gui.GuiCompat;
-import net.rasanovum.viaromana.network.packets.SignValidationRequestC2S;
 import net.rasanovum.viaromana.network.packets.TeleportRequestC2S;
 import net.rasanovum.viaromana.path.PathNetwork;
 import net.rasanovum.viaromana.travel.TravelService;
@@ -48,7 +49,7 @@ import org.lwjgl.glfw.GLFW;
 //?}
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
-public class TeleportMapScreen extends CompatScreen implements MapViewportController.DestinationOverlay {
+public class TeleportMapScreen extends ViaRomanaScreen implements MapViewportController.DestinationOverlay {
 
     private static final MapViewportConfig MAP_VIEWPORT =
             MapViewportConfig.fitted(PathMapStyle.PARCHMENT_BACKGROUND);
@@ -58,26 +59,16 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
     private final BlockPos signPos;
     private final BlockPos sourceNodePos;
     private final UUID scopeId;
-    private long openedAt;
-    private long scopeReadyAt;
-    private long sceneReadyAt;
-    private List<String> sourceLineage = List.of();
+    private MapOpenTiming opening;
     private final Map<BlockPos, DestinationOption> destinations = new HashMap<>();
     private final Map<BlockPos, List<Component>> destinationTooltips = new HashMap<>();
 
     private long animationStartMillis = -1L;
     private final Map<BlockPos, Float> destinationFadeProgress = new HashMap<>();
     private final Map<UUID, Float> groupFadeProgress = new HashMap<>();
-    private final Set<BlockPos> invalidatedNodes = new HashSet<>();
-    private final Set<BlockPos> sentValidationRequests = new HashSet<>();
-    private final Map<BlockPos, List<String>> destinationLineage = new HashMap<>();
-    private final Map<UUID, MapElement.Group> groupIndex = new HashMap<>();
-    private final Map<UUID, Boolean> groupSelectableCache = new HashMap<>();
-    private int cachedSelectableRevealed = -1;
-    private int cachedSelectableValidation = -1;
-    private int validationVersion;
+    private final Map<UUID, GroupMarker> groupIndex = new HashMap<>();
     private MapElement hovered;
-    private List<MapElement.Group> frameBreadcrumbChain = List.of();
+    private List<GroupMarker> frameBreadcrumbChain = List.of();
     private final Map<UUID, Float> haloFades = new LinkedHashMap<>();
     private final MapDestinationOverlay.HaloCache haloCache = new MapDestinationOverlay.HaloCache();
     private boolean breadcrumbsRendered;
@@ -100,12 +91,12 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
     private static final float CUTOUT_FADE_SECONDS = 0.16f;
     private static final long FATIGUE_MESSAGE_DURATION_MILLIS = 3000L;
 
-    TeleportMapScreen(DestinationPickerContext packet, long openedAt) {
+    TeleportMapScreen(DestinationPickerContext packet, MapOpenTiming opening) {
         super(Component.translatable("gui.viaromana.teleport_map.title"));
         this.signPos = packet.signPos();
         this.sourceNodePos = packet.sourceNodePos();
         this.scopeId = packet.networkId();
-        this.openedAt = openedAt;
+        this.opening = opening;
 
         this.viewport = new MapViewportController(MAP_VIEWPORT, DESTINATION_MARKER_SIZE, sourceNodePos, packet.networkId());
         this.viewport.setOverlay(this);
@@ -115,21 +106,12 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
         }
     }
 
-    private void rebuildLineageIndex() {
-        destinationLineage.clear();
+    private void refreshGroups() {
         groupIndex.clear();
-        groupSelectableCache.clear();
-        cachedSelectableRevealed = -1;
-        cachedSelectableValidation = -1;
         haloCache.clear();
         for (MapElement element : viewport.scope().elements()) {
-            if (element instanceof MapElement.Group group) {
-                group.visitGroups(current -> {
-                    groupIndex.put(current.id(), current);
-                    for (MapElement.DirectDestination member : current.members()) {
-                        destinationLineage.put(member.position(), current.lineageNames());
-                    }
-                });
+            if (element instanceof GroupMarker group) {
+                group.visitGroups(current -> groupIndex.put(current.id(), current));
             }
         }
     }
@@ -143,30 +125,20 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
     }
 
     private boolean refreshScope() {
+        if (opening != null) opening.startScope();
         MapScope previousScope = viewport.scope();
         if (!viewport.refreshScope(destinations::containsKey)) return false;
-        if (previousScope != viewport.scope()) updateSourceLineage();
         if (previousScope == null || !previousScope.elements().equals(viewport.scope().elements())) {
-            rebuildLineageIndex();
+            refreshGroups();
             destinationFadeProgress.clear();
             groupFadeProgress.clear();
         }
-        if (openedAt != 0L && scopeReadyAt == 0L) scopeReadyAt = System.nanoTime();
+        if (opening != null) opening.scopeReady(viewport);
         return true;
     }
 
-    //? if >1.20.1 {
     @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-    }
-    //?} else {
-    /*@Override
-    public void renderBackground(GuiGraphics guiGraphics) {
-    }
-    *///?}
-
-    @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+    protected void drawScreen(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
         try (PerformanceEvent event = PerformanceEvent.start("map.render")) {
             mapVisible = false;
             if (minecraft == null || minecraft.player == null || !PathNetwork.TYPE.ready()) return;
@@ -178,8 +150,9 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
             long now = Util.getMillis();
             float delta = lastFrameTime == -1 ? 0.0f : Math.min(0.1f, (now - lastFrameTime) / 1000.0f);
             float normalizedProgress = lastFrameTime == -1 ? 0.0f : getAnimationProgress();
+            if (opening != null) opening.renderAttempt(viewport.hasScene());
             MapViewport frame = viewport.render(guiGraphics, normalizedProgress, mouseX, mouseY, delta, () -> {
-                if (openedAt != 0L && sceneReadyAt == 0L) sceneReadyAt = System.nanoTime();
+                if (opening != null) opening.beforeDraw();
                 //? if >1.20.1 {
                 this.renderBlurredBackground(partialTicks);
                 //?}
@@ -190,33 +163,17 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
                 }
                 lastFrameTime = now;
                 updateCutouts(now, delta);
+                if (opening != null) opening.backgroundDone();
             });
+            if (opening != null) opening.drawDone();
             if (frame == null) return;
             mapVisible = true;
-            super.render(guiGraphics, mouseX, mouseY, partialTicks);
-            if (openedAt != 0L && frame.opacity() > 0.0f) logFirstMapFrame();
+            super.drawScreen(guiGraphics, mouseX, mouseY, partialTicks);
+            if (opening != null && frame.opacity() > 0.0f) {
+                opening.log(scopeId);
+                opening = null;
+            }
         }
-    }
-
-    private void logFirstMapFrame() {
-        if (ViaRomanaConfig.logging_enum == ViaRomanaConfig.LoggingEnum.DEBUG) {
-            ViaRomana.LOGGER.info("Teleport map open {} (ms from picker): scope ready={}, scene ready={}, first visible frame submitted={}",
-                    scopeId, (scopeReadyAt - openedAt) / 1_000_000.0, (sceneReadyAt - openedAt) / 1_000_000.0,
-                    (System.nanoTime() - openedAt) / 1_000_000.0);
-        }
-        openedAt = 0L;
-    }
-
-    private void updateSourceLineage() {
-        var group = PathNetwork.TYPE.client().getDestination(sourceNodePos.asLong())
-                .map(meta -> meta.settings().group()).orElse(null);
-        if (group == null) {
-            sourceLineage = List.of();
-            return;
-        }
-        List<Group> lineage = GroupStore.client().lineage(group.id());
-        sourceLineage = lineage.isEmpty() ? List.of(Group.fallback(group.id(), group.name()).name())
-                : lineage.stream().map(Group::name).toList();
     }
 
     private void resetCutouts() {
@@ -272,31 +229,17 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
 
     @Override
     public void render(MapOverlayContext context) {
-        Set<BlockPos> revealedNodes = context.renderer().revealedPositions(context.progress());
-        if (sentValidationRequests.size() < destinations.size()) {
-            for (BlockPos pos : destinations.keySet()) {
-                if (revealedNodes.contains(pos) && sentValidationRequests.add(pos)) {
-                    RosettaNetwork.sendToServer(new SignValidationRequestC2S(pos));
-                }
-            }
-        }
-        if (cachedSelectableRevealed != revealedNodes.size() || cachedSelectableValidation != validationVersion) {
-            groupSelectableCache.clear();
-            cachedSelectableRevealed = revealedNodes.size();
-            cachedSelectableValidation = validationVersion;
-        }
+        if (context.progress() == 0 && !MapViewport.isMarkerVisible(context.viewport().opacity())) return;
         MapViewport view = context.viewport();
         boolean checkHover = viewport.surface().acceptsInput(context.mouseX(), context.mouseY())
                 && view.isMarkerVisibleAt(context.mouseX(), context.mouseY());
         MapDestinationOverlay.PreparedMarkers prepared = MapDestinationOverlay.prepareTeleportMarkers(
-                view, viewport.scope().elements(), revealedNodes, invalidatedNodes, sourceNodePos,
+                view, viewport.scope().elements(), context.renderer().revealedAt(context.progress()), sourceNodePos,
                 destinationFadeProgress, groupFadeProgress, viewport.unfoldedGroups(),
-                group -> groupSelectableCache.computeIfAbsent(group.id(),
-                        id -> MapDestinationOverlay.hasSelectableMember(group, sourceNodePos, pos -> isVisibleDestination(pos, revealedNodes))),
                 checkHover, context.mouseX(), context.mouseY(), context.deltaSeconds(), DESTINATION_MARKER_SIZE);
         hovered = prepared.hovered();
-        MapElement.Group hoveredGroup = hovered instanceof MapElement.Group group ? group : null;
-        List<MapElement.Group> openChain = frameBreadcrumbChain;
+        GroupMarker hoveredGroup = hovered instanceof GroupMarker group ? group : null;
+        List<GroupMarker> openChain = frameBreadcrumbChain;
         UUID openGroup = openChain.isEmpty() ? null : openChain.get(openChain.size() - 1).id();
         if (openGroup != null) haloFades.putIfAbsent(openGroup, 0f);
         if (hoveredGroup != null) haloFades.putIfAbsent(hoveredGroup.id(), 0f);
@@ -342,9 +285,8 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
                 return true;
             }
         }
-        Set<BlockPos> revealed = viewport.surface().renderer().revealedPositions(getAnimationProgress());
-        MapElement hit = findElementAt(revealed, mouseX, mouseY);
-        if (hit instanceof MapElement.DirectDestination destination) {
+        MapElement hit = findElementAt(viewport.surface().renderer().revealedAt(getAnimationProgress()), mouseX, mouseY);
+        if (hit instanceof DestinationMarker destination) {
             //? if >=26.1 {
             /*boolean autoWalkRequested = (modifiers & InputConstants.MOD_CONTROL) != 0;
             *///?} else {
@@ -353,7 +295,7 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
             selectDestination(destinations.get(destination.position()), autoWalkRequested);
             return true;
         }
-        if (hit instanceof MapElement.Group group) {
+        if (hit instanceof GroupMarker group) {
             viewport.zoomToGroup(group);
             return true;
         }
@@ -364,40 +306,34 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
     private void renderTooltip(GuiGraphics guiGraphics, MapElement hovered, int mouseX, int mouseY) {
         if (hovered == null) return;
         List<Component> tooltip = new ArrayList<>();
-        if (hovered instanceof MapElement.DirectDestination direct) {
+        GroupMarker parent = groupIndex.get(hovered.parentId());
+        if (hovered instanceof DestinationMarker direct) {
             DestinationOption hoveredDestination = destinations.get(direct.position());
             long dist = Math.round(hoveredDestination.distance());
             tooltip.add(Component.translatable("gui.viaromana.distance_" + (dist > 1000 ? "kilometers" : "meters"), hoveredDestination.name(), dist > 1000 ? dist / 1000 : dist));
-            List<String> lineage = destinationLineage.get(hoveredDestination.position());
-            if (lineage != null && !lineage.isEmpty() && !Objects.equals(lineage, sourceLineage)) {
-                tooltip.add(Component.literal(String.join(Group.LINEAGE_SEPARATOR, lineage)).withStyle(ChatFormatting.GRAY));
-            }
             tooltip.addAll(destinationTooltips.computeIfAbsent(direct.position(),
                     pos -> buildDestinationTooltip(hoveredDestination.presentationPayloads())));
-        } else if (hovered instanceof MapElement.Group hoveredGroup) {
-            tooltip.add(Component.literal(hoveredGroup.label()));
-            if (hoveredGroup.lineageNames().size() > 1) {
-                List<String> parents = hoveredGroup.lineageNames().subList(0, hoveredGroup.lineageNames().size() - 1);
-                tooltip.add(Component.literal(String.join(Group.LINEAGE_SEPARATOR, parents)).withStyle(ChatFormatting.GRAY));
-            }
+        } else if (hovered instanceof GroupMarker hoveredGroup) {
+            tooltip.add(Component.literal(hoveredGroup.name()));
             int childGroups = hoveredGroup.children().size();
             Component summary = childGroups > 0
                     ? Component.translatable("gui.viaromana.group_summary_both", childGroups, hoveredGroup.totalDestinations())
                     : Component.translatable("gui.viaromana.group_summary_destinations", hoveredGroup.totalDestinations());
             tooltip.add(summary.copy().withStyle(ChatFormatting.DARK_GRAY));
         }
-        if (!tooltip.isEmpty()) GuiCompat.renderComponentTooltip(guiGraphics, font, tooltip, mouseX, mouseY);
+        if (parent != null) tooltip.add(1, Component.literal(parent.lineage()).withStyle(ChatFormatting.GRAY));
+        GuiCompat.renderComponentTooltip(guiGraphics, font, tooltip, mouseX, mouseY);
     }
 
     private MapViewport.EdgeCutout updateBreadcrumbCutout(MapViewport frame, float deltaSeconds) {
-        List<MapElement.Group> chain = activeBreadcrumbChain(frame.info());
+        List<GroupMarker> chain = activeBreadcrumbChain(frame.info());
         frameBreadcrumbChain = chain;
         float fadeStep = deltaSeconds / CUTOUT_FADE_SECONDS;
         boolean active = !chain.isEmpty();
         if (active) {
             List<Crumb> entries = new ArrayList<>(chain.size() + 1);
             entries.add(new Crumb(Component.translatable("gui.viaromana.group_breadcrumb_all").getString(), null));
-            for (MapElement.Group node : chain) entries.add(new Crumb(node.name(), node));
+            for (GroupMarker node : chain) entries.add(new Crumb(node.name(), node));
             int textY = cutoutTextY(frame, false);
             FittedBreadcrumbs target = fitBreadcrumbs(entries, cutoutTextWidth(frame), textY);
             float targetHalfWidth = target.totalWidth() * 0.5f + CUTOUT_PAD_X;
@@ -548,8 +484,8 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
         return new FittedBreadcrumbs(entries, firstSeparator, totalWidth, textY);
     }
 
-    private record Crumb(String label, MapElement.Group target, int offset, int width) {
-        Crumb(String label, MapElement.Group target) { this(label, target, 0, 0); }
+    private record Crumb(String label, GroupMarker target, int offset, int width) {
+        Crumb(String label, GroupMarker target) { this(label, target, 0, 0); }
         UUID targetId() { return target == null ? null : target.id(); }
         boolean contains(int startX, int y, int height, double mx, double my) {
             int x = startX + offset;
@@ -567,12 +503,12 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
                 alpha);
     }
 
-    private List<MapElement.Group> activeBreadcrumbChain(MapCoordinateSystem.MapRenderInfo info) {
+    private List<GroupMarker> activeBreadcrumbChain(MapCoordinateSystem.MapRenderInfo info) {
         if (viewport.surface().renderer().zoom() <= 1.05f) return List.of();
 
-        List<MapElement.Group> best = new ArrayList<>();
+        List<GroupMarker> best = new ArrayList<>();
         for (MapElement element : viewport.scope().elements()) {
-            if (element instanceof MapElement.Group group) {
+            if (element instanceof GroupMarker group) {
                 collectUnfoldedChain(group, info, new ArrayList<>(), best);
             }
         }
@@ -580,10 +516,10 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
     }
 
     private void collectUnfoldedChain(
-            MapElement.Group group,
+            GroupMarker group,
             MapCoordinateSystem.MapRenderInfo info,
-            List<MapElement.Group> current,
-            List<MapElement.Group> best) {
+            List<GroupMarker> current,
+            List<GroupMarker> best) {
         if (!viewport.unfoldedGroups().contains(group.id())) return;
         BoundingBox b = group.bounds();
         double minX = info.screenX(b.minX());
@@ -599,7 +535,7 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
             best.clear();
             best.addAll(current);
         }
-        for (MapElement.Group child : group.children()) {
+        for (GroupMarker child : group.children()) {
             collectUnfoldedChain(child, info, current, best);
         }
         current.remove(current.size() - 1);
@@ -647,31 +583,21 @@ public class TeleportMapScreen extends CompatScreen implements MapViewportContro
         this.onClose();
     }
 
-    public void handleSignValidation(BlockPos nodePos, boolean isValid) {
-        if (isValid ? invalidatedNodes.remove(nodePos) : invalidatedNodes.add(nodePos)) {
-            validationVersion++;
-        }
-    }
-
     private float getAnimationProgress() {
         if (animationStartMillis < 0L) animationStartMillis = Util.getMillis();
         float duration = ViaRomanaConfig.spline_animation_time * 1000.0f;
         return duration <= 0f ? 1.0f : Math.min(1.0f, (Util.getMillis() - animationStartMillis) / duration);
     }
 
-    private MapElement findElementAt(Set<BlockPos> revealed, double mouseX, double mouseY) {
+    private MapElement findElementAt(Predicate<BlockPos> revealed, double mouseX, double mouseY) {
         MapViewport view = viewport.surface().viewport();
         if (view == null) return null;
         float surfaceAlpha = view.opacity();
         return viewport.findElementAt(mouseX, mouseY,
-                position -> isVisibleDestination(position, revealed)
-                        && destinationFadeProgress.getOrDefault(position, 0f) * surfaceAlpha > 0.05f,
-                position -> isVisibleDestination(position, revealed),
-                group -> groupFadeProgress.getOrDefault(group.id(), 0f) * surfaceAlpha > 0.05f);
-    }
-
-    private boolean isVisibleDestination(BlockPos position, Set<BlockPos> revealed) {
-        return revealed.contains(position) && !invalidatedNodes.contains(position);
+                position -> revealed.test(position)
+                        && MapViewport.isMarkerVisible(destinationFadeProgress.getOrDefault(position, 0f) * surfaceAlpha),
+                revealed,
+                group -> MapViewport.isMarkerVisible(groupFadeProgress.getOrDefault(group.id(), 0f) * surfaceAlpha));
     }
 
     @Override

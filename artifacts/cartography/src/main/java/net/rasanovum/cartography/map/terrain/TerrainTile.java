@@ -40,14 +40,15 @@ public final class TerrainTile {
     }
 
     public record Pixels(Key key, int[] biome, int[] resolved, int[] fields, int[] transition,
-                         boolean populated, Metadata metadata) {
+            boolean populated, Metadata metadata) {
         public Pixels(Key key, int[] biome, int[] resolved, int[] fields, int[] transition, boolean populated) {
             this(key, biome, resolved, fields, transition, populated, null);
         }
 
         public Pixels {
             int size = STORED_EDGE * STORED_EDGE;
-            if (biome.length != size || resolved.length != size || fields.length != size || transition != null && transition.length != size) {
+            if (biome.length != size || resolved.length != size || fields.length != size
+                    || transition != null && transition.length != size) {
                 throw new IllegalArgumentException("Invalid terrain texture dimensions");
             }
         }
@@ -59,13 +60,14 @@ public final class TerrainTile {
         public int index(long x, long z) { return cellIndex(key, x, z, GUTTER, STORED_EDGE); }
 
         public Metadata metadata() {
-            return metadata != null ? metadata : TerrainTile.metadata(key, resolved, fields, transition,
-                    index -> (fields[index] >>> 16 & 255) / 17f);
+            return metadata != null
+                    ? metadata
+                    : TerrainTile.metadata(key, resolved, fields, transition,
+                            index -> (fields[index] >>> 16 & 255) / 17f);
         }
     }
 
-    public static Metadata metadata(Key key, int[] resolved, int[] fields, int[] transition,
-                                    IntToDoubleFunction lightAt) {
+    public static Metadata metadata(Key key, int[] resolved, int[] fields, int[] transition, IntToDoubleFunction lightAt) {
         BitSet known = new BitSet(EDGE * EDGE);
         byte[] lights = null;
         boolean observed = false;

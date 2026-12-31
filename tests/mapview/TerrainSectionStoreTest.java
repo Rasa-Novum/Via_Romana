@@ -63,26 +63,28 @@ final class TerrainSectionStoreTest {
             }
         }
         // Worst-case incompressible data still fits the bounded raster wire section.
-        try(var store=new TerrainSectionStore(file,identity)){
-            var source=new MapRegion(1,-1);
-            var random=new Random(73);
-            byte[][] chunks=new byte[1024][];
-            for(int i=0;i<chunks.length;i++){
-                chunks[i]=new byte[256]; random.nextBytes(chunks[i]);
+        try (var store = new TerrainSectionStore(file, identity)) {
+            var source = new MapRegion(1, -1);
+            var random = new Random(73);
+            byte[][] chunks = new byte[1024][];
+            for (int i = 0; i < chunks.length; i++) {
+                chunks[i] = new byte[256];
+                random.nextBytes(chunks[i]);
                 source.setBiomeChunk(32 + (i & 31), -32 + (i >> 5), chunks[i]);
             }
             assert store.saveAll(List.of(source));
             store.commit();
             byte[] encoded = store.biomeRegion(1, -1);
-            assert encoded.length<=net.rasanovum.cartography.map.terrain.TerrainSection.MAX_BYTES;
-            var loaded=store.read(1,-1);
+            assert encoded.length <= net.rasanovum.cartography.map.terrain.TerrainSection.MAX_BYTES;
+            var loaded = store.read(1, -1);
             for (int i = 0; i < chunks.length; i++) assert Arrays.equals(chunks[i], loaded.biomeChunk(i));
-            byte[] malformed=new byte[128+255];
-            malformed[0]=1;
-            try{
+            byte[] malformed = new byte[128 + 255];
+            malformed[0] = 1;
+            try {
                 MapRegion.fromSections(0, 0, TerrainSectionCodec.encode(1, malformed), new WorldRegion());
                 throw new AssertionError("Malformed raster accepted");
-            }catch(IOException expected){}
+            } catch (IOException expected) {
+            }
         }
         // MVStore page compression is a per-page property, not a terrain format change.
         Path compressed = dir.resolve("compressed.mv");
@@ -111,8 +113,8 @@ final class TerrainSectionStoreTest {
             var metadata = old.<String, String>openMap("metadata");
             metadata.put("derivedFormat", "2");
             metadata.put("derivedPalette", "1");
-            old.<Long, byte[]>openMap("pyramid-blocks").put(0L, new byte[]{1});
-            old.<Long, byte[]>openMap("pyramid-roots").put(0L, new byte[]{2});
+            old.<Long, byte[]>openMap("pyramid-blocks").put(0L, new byte[]{ 1 });
+            old.<Long, byte[]>openMap("pyramid-roots").put(0L, new byte[]{ 2 });
             old.commit();
         }
         MapRegion canonical;
@@ -137,7 +139,8 @@ final class TerrainSectionStoreTest {
             throw new AssertionError("Different world opened a cached terrain store");
         } catch (IOException expected) {
         }
-        System.out.println("TerrainSectionStoreTest passed: independent overview, exact group revision, no-op capture, removal, checksum, identity, reopen");
+        System.out.println(
+                "TerrainSectionStoreTest passed: independent overview, exact group revision, no-op capture, removal, checksum, identity, reopen");
     }
     private static void recovery(Path directory) throws IOException {
         Files.createDirectories(directory);
@@ -164,8 +167,9 @@ final class TerrainSectionStoreTest {
 
     private static byte[] raster(int... quadrants) {
         byte[] pixels = new byte[256];
-        for (int z=0;z<16;z++) for(int x=0;x<16;x++)
-            pixels[z*16+x]=(byte)quadrants[(z/8)*2+x/8];
+        for (int z = 0; z < 16; z++)
+            for (int x = 0; x < 16; x++)
+                pixels[z * 16 + x] = (byte) quadrants[(z / 8) * 2 + x / 8];
         return pixels;
     }
 }

@@ -17,15 +17,14 @@ import org.joml.Vector3f;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public final class NodeConnectionRenderer {
-    private static final ResourceLocation TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/effect/connection_ribbon.png");
+    private static final ResourceLocation TEXTURE = RegistryCompat.getLocation("via_romana:textures/effect/connection_ribbon.png");
 
     private static final Vector3f NORMAL_BUFFER = new Vector3f();
     private static final Vector3f[] SPINE_BUFFER = new Vector3f[17];
     private static final Vector3f[] SIDE_PRIMARY_BUFFER = new Vector3f[17];
     private static final Vector3f[] SIDE_CROSSED_BUFFER = new Vector3f[17];
 
-    private static final Vector3f[][] SIDES = {SIDE_PRIMARY_BUFFER, SIDE_CROSSED_BUFFER};
+    private static final Vector3f[][] SIDES = { SIDE_PRIMARY_BUFFER, SIDE_CROSSED_BUFFER };
 
     static {
         for (int i = 0; i < SPINE_BUFFER.length; i++) {
@@ -50,12 +49,7 @@ public final class NodeConnectionRenderer {
     private static final Config DEFAULT_CONFIG = new Config(0.2f, 0.25f, 0.4f);
     private static final Config PREVIEW_CONFIG = new Config(0.35f, 0.25f, 0.35f);
 
-    public static void render(
-            PoseStack stack,
-            PathSceneManager.RenderContext context,
-            GeometryBuffers buffers,
-            PathSceneManager manager,
-            Frustum frustum) {
+    public static void render(PoseStack stack, PathSceneManager.RenderContext context, GeometryBuffers buffers, PathSceneManager manager, Frustum frustum) {
         RenderType ribbonType = PathSceneManager.getRenderType(TEXTURE);
         VertexConsumer consumer = buffers.getBuffer(ribbonType);
         PoseStack.Pose lastPose = stack.last();
@@ -91,9 +85,7 @@ public final class NodeConnectionRenderer {
         return frustum.isVisible(new AABB(minX, minY, minZ, maxX, maxY, maxZ));
     }
 
-    private static void draw(PoseStack.Pose pose, PathSceneManager.RenderContext context, VertexConsumer consumer,
-            Frustum frustum, PathSceneManager.RenderPoint start, Vec3 endPos,
-            PathSceneManager.RenderPoint end, Config config) {
+    private static void draw(PoseStack.Pose pose, PathSceneManager.RenderContext context, VertexConsumer consumer, Frustum frustum, PathSceneManager.RenderPoint start, Vec3 endPos, PathSceneManager.RenderPoint end, Config config) {
         if (!isVisible(frustum, start.renderPos, endPos)) return;
         float endAlpha = end.getFinalAlpha();
         int endColor = end.getColor();
@@ -143,11 +135,11 @@ public final class NodeConnectionRenderer {
             float t = (float) i / segmentCount;
             float endpointWeight = Mth.sin(t * (float) Math.PI);
             float wanderOffset = (Mth.sin(t * MEANDER_FREQUENCY + wanderPhase1 + time) * 0.6f
-                            + Mth.sin(t * MEANDER_FREQUENCY * 2f + wanderPhase2 - time * 0.5f) * 0.3f)
+                    + Mth.sin(t * MEANDER_FREQUENCY * 2f + wanderPhase2 - time * 0.5f) * 0.3f)
                     * MEANDER_WANDER_SCALE
                     * endpointWeight;
             float bobOffset = (Mth.sin(t * (MEANDER_FREQUENCY - 0.5f) + bobPhase1 - time * 1.2f) * 0.5f
-                            + Mth.sin(t * MEANDER_FREQUENCY * 1.75f + bobPhase2 + time) * 0.4f)
+                    + Mth.sin(t * MEANDER_FREQUENCY * 1.75f + bobPhase2 + time) * 0.4f)
                     * MEANDER_BOB_SCALE
                     * endpointWeight;
             SPINE_BUFFER[i].set(
@@ -202,9 +194,7 @@ public final class NodeConnectionRenderer {
         }
     }
 
-    private static void addRibbonQuad(PoseStack.Pose pose, VertexConsumer consumer,
-            Vector3f p0, Vector3f p1, Vector3f s0, Vector3f s1,
-            float a0, float a1, float v0, float v1, float r, float g, float b) {
+    private static void addRibbonQuad(PoseStack.Pose pose, VertexConsumer consumer, Vector3f p0, Vector3f p1, Vector3f s0, Vector3f s1, float a0, float a1, float v0, float v1, float r, float g, float b) {
         float dx = p1.x - p0.x;
         float dy = p1.y - p0.y;
         float dz = p1.z - p0.z;

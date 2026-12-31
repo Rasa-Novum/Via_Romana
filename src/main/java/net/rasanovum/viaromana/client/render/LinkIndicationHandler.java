@@ -97,7 +97,8 @@ public class LinkIndicationHandler {
 
     private static boolean isHovering(Minecraft mc) {
         if (mc.player.isCrouching() || !(mc.hitResult instanceof BlockHitResult hit)
-                || hit.getType() != HitResult.Type.BLOCK) return false;
+                || hit.getType() != HitResult.Type.BLOCK)
+            return false;
         BlockPos hitPos = hit.getBlockPos();
         return hitPos.distSqr(mc.player.blockPosition()) <= RENDER_RADIUS * RENDER_RADIUS
                 && (PathNetwork.TYPE.client().getNodeBySignPos(hitPos).isPresent()

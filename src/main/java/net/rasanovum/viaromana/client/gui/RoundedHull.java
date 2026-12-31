@@ -61,8 +61,7 @@ public final class RoundedHull {
         return Math.atan2(from.x() - to.x(), to.y() - from.y());
     }
 
-    private static void appendArc(List<Point> points, Point center, double radius,
-                                  double start, double sweep, boolean includeEnd) {
+    private static void appendArc(List<Point> points, Point center, double radius, double start, double sweep, boolean includeEnd) {
         int steps = Math.max(1, (int) Math.ceil(sweep / MAX_ARC_STEP));
         int samples = includeEnd ? steps + 1 : steps;
         for (int i = 0; i < samples; i++) {

@@ -23,7 +23,7 @@ public final class VectorGridTest {
         var base = MapVectorRenderer.PixelGrid.of(clipX, clipY, clipW, clipH, -124_674.125, 60_228.375, true);
         require(base.width() == clipW + 1 && base.height() == clipH + 1, "World grid needs 1px overscan");
 
-        double[] deltas = {0.0, 0.01, 0.37, 0.999, 1.25, -0.45, -42.73, 513.8125};
+        double[] deltas = { 0.0, 0.01, 0.37, 0.999, 1.25, -0.45, -42.73, 513.8125 };
         for (double dx : deltas) {
             for (double dz : deltas) {
                 double originX = -124_674.125 + dx;

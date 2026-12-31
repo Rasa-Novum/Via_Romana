@@ -11,8 +11,7 @@ import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
 public final class BiomeCompilerFixture {
-    public static BiomeModel compile(Climate.Sampler sampler, int sampleY, long zoomSeed, int[] tree,
-                                     DensityFunction depth, int seaLevel) {
+    public static BiomeModel compile(Climate.Sampler sampler, int sampleY, long zoomSeed, int[] tree, DensityFunction depth, int seaLevel) {
         return BiomeModelCompiler.compileClimate(sampler, sampleY, zoomSeed, tree, depth, seaLevel);
     }
 
@@ -20,11 +19,14 @@ public final class BiomeCompilerFixture {
         var parameters = new Climate.ParameterList<>(List.of(Pair.of(Climate.parameters(0, 0, 0, 0, 0, 0, 0), land)));
         int sampleY = 320;
         int lowY = (sampleY - 2) >> 2;
-        for (int overrideY : new int[] {Integer.MIN_VALUE, lowY, lowY + 1}) {
+        for (int overrideY : new int[]{ Integer.MIN_VALUE, lowY, lowY + 1 }) {
             var source = new BiomeSource() {
-                @Override protected MapCodec<? extends BiomeSource> codec() { throw new UnsupportedOperationException(); }
-                @Override protected Stream<Holder<Biome>> collectPossibleBiomes() { return Stream.of(land, replacement); }
-                @Override public Holder<Biome> getNoiseBiome(int x, int y, int z, Climate.Sampler climate) {
+                @Override
+                protected MapCodec<? extends BiomeSource> codec() { throw new UnsupportedOperationException(); }
+                @Override
+                protected Stream<Holder<Biome>> collectPossibleBiomes() { return Stream.of(land, replacement); }
+                @Override
+                public Holder<Biome> getNoiseBiome(int x, int y, int z, Climate.Sampler climate) {
                     return x == -2_000_000 && z == 1_900_000 && y == overrideY ? replacement : land;
                 }
             };

@@ -14,10 +14,10 @@ import net.rasanovum.rosetta.network.PacketCollections;
 
 /** Only encode and decode own their buffers. Callers retain buffers passed to write and read. */
 public record BufferCodec<T>(BiConsumer<FriendlyByteBuf, T> writer, Function<FriendlyByteBuf, T> reader,
-                             Function<Boolean, BufferCodec<T>> disk)
-        implements RecordType.Codec<T> {
-    public static final BufferCodec<UUID> UUID =
-            new BufferCodec<>((buffer, value) -> buffer.writeUUID(value), buffer -> buffer.readUUID());
+        Function<Boolean, BufferCodec<T>> disk)
+        implements
+            RecordType.Codec<T> {
+    public static final BufferCodec<UUID> UUID = new BufferCodec<>((buffer, value) -> buffer.writeUUID(value), buffer -> buffer.readUUID());
 
     public BufferCodec(BiConsumer<FriendlyByteBuf, T> writer, Function<FriendlyByteBuf, T> reader) {
         this(writer, reader, null);
@@ -66,9 +66,7 @@ public record BufferCodec<T>(BiConsumer<FriendlyByteBuf, T> writer, Function<Fri
     }
 
     /** The palette precedes the items. Each item starts with its palette index. */
-    public static <T, P> BufferCodec<List<T>> palettedList(
-            int maximum, Function<T, P> paletteValue, BufferCodec<P> paletteCodec,
-            BiConsumer<FriendlyByteBuf, T> writeFields, BiFunction<FriendlyByteBuf, P, T> readFields) {
+    public static <T, P> BufferCodec<List<T>> palettedList(int maximum, Function<T, P> paletteValue, BufferCodec<P> paletteCodec, BiConsumer<FriendlyByteBuf, T> writeFields, BiFunction<FriendlyByteBuf, P, T> readFields) {
         if (maximum < 0) throw new IllegalArgumentException("Negative list limit");
         return new BufferCodec<>(
                 (buffer, values) -> {

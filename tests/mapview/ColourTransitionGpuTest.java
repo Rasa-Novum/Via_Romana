@@ -78,7 +78,7 @@ public final class ColourTransitionGpuTest {
             int biome = texture(a, a, a, w, a, 0, w);
             int observed = texture(b, b, w, b, b, 0, b);
             // The transition texture supplies reveal in red. Row 2 is just below the 128/255 cut.
-            int[] modes = {0, 0x800000, 0xfdff00, 0xfe00ff, 0x800000, 0, 0xff00ff};
+            int[] modes = { 0, 0x800000, 0xfdff00, 0xfe00ff, 0x800000, 0, 0xff00ff };
             int[] values = new int[WIDTH * HEIGHT];
             for (int y = 0; y < HEIGHT; y++) {
                 for (int x = 0; x < WIDTH; x++) {
@@ -108,7 +108,8 @@ public final class ColourTransitionGpuTest {
             check(pixels, 6, 4, WORLD_LAND);
             if ((pixels[(2 * WIDTH + 5) * 4 + 3] & 255) != 0) throw new AssertionError("Unknown terrain became known");
             pageLookup(Path.of(args[0]));
-            System.out.println("Production GPU selection: matching shade, binary color cut, both shoreline directions, feather, shallow checker, unknown coverage passed");
+            System.out.println(
+                    "Production GPU selection: matching shade, binary color cut, both shoreline directions, feather, shallow checker, unknown coverage passed");
         } finally {
             glfwDestroyWindow(window);
             glfwTerminate();

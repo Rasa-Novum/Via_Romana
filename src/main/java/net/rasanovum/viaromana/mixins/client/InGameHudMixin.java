@@ -9,7 +9,11 @@ import net.rasanovum.rosetta.client.gui.GuiCompat;
 import net.rasanovum.viaromana.client.render.LinkIndicationHandler;
 import org.spongepowered.asm.mixin.Mixin;
 //? if >=26.1 {
-/*import com.mojang.blaze3d.pipeline.RenderPipeline;
+/*//? if >=26.4 {
+import net.minecraft.client.gui.GuiPipeline;
+//?} else {
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+//?}
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -33,20 +37,23 @@ public class InGameHudMixin {
         if (LinkIndicationHandler.getCrosshairAlpha() <= 0.01f) ci.cancel();
     }
 
-    //? if >=26.3 {
-    /*@Redirect(method = "extractCrosshair", at = @At(value = "INVOKE", ordinal = 0,
+    //? if >=26.1 {
+    /*//? if >=26.4 {
+    @Redirect(method = "extractCrosshair", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+    private void viaromana_drawCrosshair(GuiGraphics graphics, GuiPipeline pipeline, ResourceLocation sprite,
+                                         int x, int y, int width, int height) {
+    //?} else if >=26.3 {
+    @Redirect(method = "extractCrosshair", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
     private void viaromana_drawCrosshair(GuiGraphics graphics, RenderPipeline pipeline, ResourceLocation sprite,
                                          int x, int y, int width, int height) {
-        // Vanilla's invert blend uses source RGB for both factors.
-        float alpha = LinkIndicationHandler.getCrosshairAlpha();
-        graphics.blitSprite(pipeline, sprite, x, y, width, height, GuiCompat.argb(alpha, alpha, alpha, 1f));
-    }
-    *///?} else if >=26.1 {
-    /*@Redirect(method = "extractCrosshair", at = @At(value = "INVOKE", ordinal = 0,
+    //?} else {
+    @Redirect(method = "extractCrosshair", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
     private void viaromana_drawCrosshair(GuiGraphics graphics, RenderPipeline pipeline, ResourceLocation sprite,
                                          int x, int y, int width, int height) {
+    //?}
         // Vanilla's invert blend uses source RGB for both factors.
         float alpha = LinkIndicationHandler.getCrosshairAlpha();
         graphics.blitSprite(pipeline, sprite, x, y, width, height, GuiCompat.argb(alpha, alpha, alpha, 1f));

@@ -4,7 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.core.BlockPos;
 import net.rasanovum.cartography.client.map.MapScene;
-import net.rasanovum.cartography.client.map.MapScene.Line;
+import net.rasanovum.cartography.client.map.MapScene.Segment;
+import net.rasanovum.cartography.util.PerformanceEvent;
 //? if <26.1 {
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -43,7 +44,7 @@ final class MapPathOverlay implements AutoCloseable {
     *///?}
     private TextureTarget target;
     private final boolean clearing;
-    private List<Line> edges = List.of();
+    private MapScene.Paths paths;
     private List<BlockPos> pathChunks = List.of();
     private View lastView;
 
@@ -66,7 +67,7 @@ final class MapPathOverlay implements AutoCloseable {
     void setScene(MapScene scene) {
         lastView = null;
         if (clearing) pathChunks = scene == null ? List.of() : scene.clearings();
-        else edges = scene == null ? List.of() : scene.lines();
+        else paths = scene == null ? null : scene.paths();
     }
 
     //? if <26.1 {
@@ -97,11 +98,13 @@ final class MapPathOverlay implements AutoCloseable {
         // Keep lines pixel-aligned while filtering the lower-resolution clearing mask.
         float clearance = clearing ? MapScene.CLEARING_INNER_RADIUS * (float) worldScale : -1.0f;
         float radius = clearing ? MapScene.clearingRadius(view.fogDistance()) * (float) worldScale : plane.pathRadius();
-        //? if <26.1 {
-        renderLegacyPass(view, radius, clearance);
-        //?} else {
-        /*if (!renderModern(view, radius, clearance)) return;
-        *///?}
+        try (PerformanceEvent event = PerformanceEvent.start(clearing ? "map.clearing mask" : "map.road coverage")) {
+            //? if <26.1 {
+            renderLegacyPass(view, radius, clearance);
+            //?} else {
+            /*if (!renderModern(view, radius, clearance)) return;
+            *///?}
+        }
         lastView = view;
     }
 
@@ -131,29 +134,18 @@ final class MapPathOverlay implements AutoCloseable {
             }
             return buffer;
         }
-        float wave = Math.max(0, Math.min(1, view.progress())) * view.maxWaves();
-        boolean fullReveal = view.progress() >= 1;
-        float extent = radius + 1;
-        int width = view.width();
-        int height = view.height();
-        double scale = view.worldScale();
-        double originX = view.worldOriginX();
-        double originY = view.worldOriginY();
-        int defaultColor = view.defaultLineColor();
-        for (Line edge : edges) {
-            if (fullReveal) {
-                emit(buffer, edge, width, height, scale, originX, originY, defaultColor, radius, extent, 0, 1);
+        if (paths == null) return buffer;
+        float wave = view.progress() >= 1 ? Float.POSITIVE_INFINITY : Math.max(0, view.progress()) * view.maxWaves();
+        paths.visit(wave, (edge, waveA, waveB) -> {
+            float fromA = Math.max(0, wave - waveA);
+            float fromB = Math.max(0, wave - waveB);
+            if (fromA + fromB >= 1) {
+                emit(buffer, view, radius, edge, 0, 1);
             } else {
-                float fromA = Math.max(0, Math.min(1, wave - edge.waveA()));
-                float fromB = Math.max(0, Math.min(1, wave - edge.waveB()));
-                if (fromA + fromB >= 1) {
-                    emit(buffer, edge, width, height, scale, originX, originY, defaultColor, radius, extent, 0, 1);
-                } else {
-                    if (fromA > 0) emit(buffer, edge, width, height, scale, originX, originY, defaultColor, radius, extent, 0, fromA);
-                    if (fromB > 0) emit(buffer, edge, width, height, scale, originX, originY, defaultColor, radius, extent, 1 - fromB, 1);
-                }
+                if (fromA > 0) emit(buffer, view, radius, edge, 0, fromA);
+                if (fromB > 0) emit(buffer, view, radius, edge, 1 - fromB, 1);
             }
-        }
+        });
         return buffer;
     }
 
@@ -252,19 +244,19 @@ final class MapPathOverlay implements AutoCloseable {
         vertex(buffer, cx, cy, 1, 0, 0, extent, -extent);
     }
 
-    private static void emit(BufferBuilder buffer, Line edge, int width, int height, double scale,
-                             double originX, double originY, int defaultColor, float radius, float extent,
-                             float start, float end) {
-        double ax = originX + (edge.a().getX() + 0.5) * scale;
-        double ay = originY + (edge.a().getZ() + 0.5) * scale;
+    private static void emit(BufferBuilder buffer, View view, float radius, Segment edge, float start, float end) {
+        double scale = view.worldScale();
+        float extent = radius + 1;
+        double ax = view.worldOriginX() + (edge.a().getX() + 0.5) * scale;
+        double ay = view.worldOriginY() + (edge.a().getZ() + 0.5) * scale;
         double dx = ((double) edge.b().getX() - edge.a().getX()) * scale;
         double dy = ((double) edge.b().getZ() - edge.a().getZ()) * scale;
         double x0 = ax + dx * start;
         double y0 = ay + dy * start;
         double x1 = ax + dx * end;
         double y1 = ay + dy * end;
-        if (Math.max(x0, x1) < -extent || Math.min(x0, x1) > width + extent
-                || Math.max(y0, y1) < -extent || Math.min(y0, y1) > height + extent) return;
+        if (Math.max(x0, x1) < -extent || Math.min(x0, x1) > view.width() + extent
+                || Math.max(y0, y1) < -extent || Math.min(y0, y1) > view.height() + extent) return;
         double segDx = x1 - x0;
         double segDy = y1 - y0;
         float length = (float) Math.sqrt(segDx * segDx + segDy * segDy);
@@ -274,7 +266,7 @@ final class MapPathOverlay implements AutoCloseable {
         float cx = (float) ((x0 + x1) * 0.5);
         float cy = (float) ((y0 + y1) * 0.5);
         int phase = edge.dashed() ? edge.dashPhase(scale, radius, start) : 0;
-        int color = edge.color() >= 0 ? edge.color() : defaultColor;
+        int color = edge.color() >= 0 ? edge.color() : view.defaultLineColor();
         vertex(buffer, cx, cy, tx, ty, half, -half - extent, -extent, color, phase, edge.dashed());
         vertex(buffer, cx, cy, tx, ty, half, -half - extent, extent, color, phase, edge.dashed());
         vertex(buffer, cx, cy, tx, ty, half, half + extent, extent, color, phase, edge.dashed());

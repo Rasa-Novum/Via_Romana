@@ -87,7 +87,9 @@ STUBS = {
             public static ResourceLocation tryParse(String raw) { return new ResourceLocation(raw); }
             @Override public String toString() { return id; }
         }""",
-    "net/minecraft/world/level/Level.java": "package net.minecraft.world.level; public class Level {}",
+    "net/minecraft/world/level/Level.java": """package net.minecraft.world.level;
+        import net.minecraft.resources.ResourceKey;
+        public class Level { public static final ResourceKey<Level> OVERWORLD = new ResourceKey<>("overworld"); }""",
     "net/minecraft/world/level/ChunkPos.java": "package net.minecraft.world.level; public record ChunkPos(int x, int z) {}",
     "net/minecraft/world/level/levelgen/structure/BoundingBox.java": """package net.minecraft.world.level.levelgen.structure;
         public record BoundingBox(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {}""",
@@ -292,12 +294,21 @@ STUBS = {
             public static final String MODID = "via_romana";
             public static final Logger LOGGER = new Logger();
             public static final class Logger {
+                public int scenes, failures;
+                public void info(String message, Object... values) {
+                    if (message.startsWith("Map reveal from ")) scenes++;
+                }
                 public void warn(String message, Object... values) {}
-                public void error(String message, Object... values) { throw new AssertionError(message); }
+                public void error(String message, Object... values) {
+                    if (!message.startsWith("Failed to load map for scope")) throw new AssertionError(message);
+                    failures++;
+                }
             }
         }""",
     "net/rasanovum/viaromana/ViaRomanaConfig.java": """package net.rasanovum.viaromana;
         public final class ViaRomanaConfig {
+            public enum LoggingEnum { NONE, DEBUG }
+            public static LoggingEnum logging_enum = LoggingEnum.NONE;
             public static int fog_of_war_distance = 1;
         }""",
     "net/rasanovum/cartography/util/PerformanceEvent.java": """package net.rasanovum.cartography.util;
@@ -331,7 +342,10 @@ STUBS = {
         import net.rasanovum.cartography.client.map.MapViewportConfig;
         import net.rasanovum.cartography.map.MapArea;
         public final class MapRenderer {
-            public static void setWarmup(Collection<MapArea> areas, MapViewportConfig config, Supplier<?> style) {}
+            public static Collection<MapArea> ordered;
+            public static void setWarmup(Collection<MapArea> areas, MapViewportConfig config, Supplier<?> style) {
+                ordered = areas;
+            }
         }""",
     "net/rasanovum/cartography/client/gui/MapSurface.java": """package net.rasanovum.cartography.client.gui;
         public final class MapSurface {
@@ -360,15 +374,6 @@ STUBS = {
         }""",
     "net/rasanovum/viaromana/client/HudMessageManager.java": """package net.rasanovum.viaromana.client;
         public final class HudMessageManager { public static void queueMessage(String text) {} }""",
-    "net/rasanovum/rosetta/loaders/Platform.java": """package net.rasanovum.rosetta.loaders;
-        public class Platform {
-            public static final Platform INSTANCE = new Platform();
-            public boolean isModLoaded(String modId) { return false; }
-        }""",
-    "net/rasanovum/viaromana/client/map/ViaRomapaOverlay.java": """package net.rasanovum.viaromana.client.map;
-        public final class ViaRomapaOverlay {
-            public static void clear() { throw new AssertionError("Via Romapa is absent"); }
-        }""",
     "net/rasanovum/viaromana/path/DestinationIconAssets.java": """
         package net.rasanovum.viaromana.path;
         import net.minecraft.resources.ResourceLocation;
@@ -475,29 +480,6 @@ SOURCES = [
 
 
 def main():
-    # Use the controller's real request path, leaving the game UI and rendering out of this suite.
-    controller = (ROOT / "src/main/java/net/rasanovum/viaromana/client/gui/MapViewportController.java").read_text()
-    start = controller.index("    private void requestScene(")
-    end = controller.index("\n    }", start) + len("\n    }")
-    STUBS["net/rasanovum/viaromana/client/data/SceneConsumer.java"] = """package net.rasanovum.viaromana.client.data;
-        import java.util.UUID;
-        import java.util.concurrent.*;
-        import net.minecraft.client.Minecraft;
-        import net.minecraft.core.BlockPos;
-        import net.rasanovum.cartography.client.map.MapScene;
-        import net.rasanovum.viaromana.ViaRomana;
-        final class SceneConsumer {
-            UUID scopeId;
-            BlockPos source;
-            CompletableFuture<MapScene> sceneRequest;
-            MapScene scene;
-            void open(UUID scopeId, BlockPos source) {
-                this.scopeId = scopeId;
-                this.source = source;
-                requestScene(ClientGraphContext.getInstance());
-            }
-        """ + controller[start:end] + """
-        }"""
     files = []
     for name, content in STUBS.items():
         path = BUILD / "stubs" / name

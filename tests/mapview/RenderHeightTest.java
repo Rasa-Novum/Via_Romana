@@ -32,7 +32,8 @@ public final class RenderHeightTest {
         BlockPos origin = BlockPos.ZERO;
         column.states.put(-1, Blocks.STONE.defaultBlockState());
         column.states.put(1, Blocks.STONE.defaultBlockState());
-        check(RenderUtil.findSuitableYPosition(column, origin, 0.25f, 5, 5) == 0.25, "Equal-distance surfaces retain the lower first match");
+        check(RenderUtil.findSuitableYPosition(column, origin, 0.25f, 5, 5) == 0.25,
+                "Equal-distance surfaces retain the lower first match");
         List<BlockState> states = List.of(Blocks.AIR.defaultBlockState(), Blocks.STONE.defaultBlockState(),
                 Blocks.OAK_SLAB.defaultBlockState(), Blocks.WATER.defaultBlockState(), Blocks.SNOW.defaultBlockState());
         Random random = new Random(4127);
@@ -41,7 +42,7 @@ public final class RenderHeightTest {
             for (int y = -7; y <= 7; y++) {
                 column.states.put(y, states.get(random.nextInt(states.size())));
             }
-            for (float offset : new float[] {0, 0.25f, 0.875f}) {
+            for (float offset : new float[]{ 0, 0.25f, 0.875f }) {
                 double expected = reference(column, origin, offset, 5, 5);
                 double actual = RenderUtil.findSuitableYPosition(column, origin, offset, 5, 5);
                 check(Double.compare(expected, actual) == 0, "Surface/water selection changed at trial " + trial + "/" + offset);
@@ -78,9 +79,8 @@ public final class RenderHeightTest {
         }
         BlockState source = level.getBlockState(pos);
         boolean sourceHasCollision = !source.getCollisionShape(level, pos, CollisionContext.empty()).isEmpty();
-        boolean onWater = !sourceHasCollision && (
-                belowSourceShape.isEmpty() && belowSourceState.getFluidState().is(FluidTags.WATER)
-                        || source.getFluidState().is(FluidTags.WATER));
+        boolean onWater = !sourceHasCollision && (belowSourceShape.isEmpty() && belowSourceState.getFluidState().is(FluidTags.WATER)
+                || source.getFluidState().is(FluidTags.WATER));
         if (onWater && !water.isEmpty()) {
             return water.stream().min(Comparator.comparingDouble(y -> Math.abs(y - (pos.getY() + offsetY)))).orElseThrow();
         }

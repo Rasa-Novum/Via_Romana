@@ -26,7 +26,7 @@ public final class TerrainStreamTest {
                 ignored -> new byte[TerrainStreamQueue.MAX_SECTION],
                 Runnable::run,
                 budget);
-        int[] submissionsWhileFull = {0};
+        int[] submissionsWhileFull = { 0 };
         var second = new TerrainStreamQueue(
                 List.of(source),
                 ignored -> new byte[TerrainStreamQueue.MAX_SECTION],
@@ -79,8 +79,7 @@ public final class TerrainStreamTest {
                 throw new IllegalStateException("Broken plan");
             }
         };
-        var failure =
-                new TerrainStreamQueue(broken, ignored -> new byte[1], Runnable::run, budget);
+        var failure = new TerrainStreamQueue(broken, ignored -> new byte[1], Runnable::run, budget);
         failure.fill();
         assert failure.error != null && budget.bytes() == 0;
     }
@@ -90,7 +89,7 @@ public final class TerrainStreamTest {
         int maxQueuedPlanes = 2 * 1024 * 1024 / TerrainStreamQueue.MAX_SECTION;
         var budget = new TerrainStreamQueue.Budget(4 * 1024 * 1024);
         var tasks = new ArrayDeque<Runnable>();
-        int[] reads = {0};
+        int[] reads = { 0 };
         var queue = new TerrainStreamQueue(Collections.nCopies(maxQueuedPlanes + 1, source), ignored -> {
             reads[0]++;
             return new byte[TerrainStreamQueue.MAX_SECTION];
@@ -114,7 +113,7 @@ public final class TerrainStreamTest {
     private static void boundedQueue() {
         var source = new TerrainStreamQueue.Source(0, 0, 0, 1);
         var budget = new TerrainStreamQueue.Budget(4 * 1024 * 1024);
-        int[] reads = {0};
+        int[] reads = { 0 };
         var queue = new TerrainStreamQueue(
                 Collections.nCopies(128, source),
                 ignored -> {
@@ -136,7 +135,7 @@ public final class TerrainStreamTest {
         queue.cancel();
         queue.fill();
         assert reads[0] == maxQueuedPlanes + 1 && queue.poll() == null && budget.bytes() == 0;
-        int[] submissions = {0};
+        int[] submissions = { 0 };
         var retry = new TerrainStreamQueue(List.of(source), ignored -> new byte[1], job -> {
             if (submissions[0]++ == 0) throw new RejectedExecutionException();
             job.run();
@@ -176,7 +175,7 @@ public final class TerrainStreamTest {
     private static void readFailureAfterPrefetch() {
         var source = new TerrainStreamQueue.Source(0, 0, 0, 1);
         var budget = new TerrainStreamQueue.Budget(2 * 1024 * 1024);
-        int[] reads = {0};
+        int[] reads = { 0 };
         var queue = new TerrainStreamQueue(List.of(source, source), ignored -> {
             return new byte[reads[0]++ == 0 ? 650 : 0];
         }, Runnable::run, budget);

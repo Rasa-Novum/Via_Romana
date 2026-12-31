@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import net.minecraft.client.sounds.SoundManager;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.rasanovum.rosetta.util.ClientCompat;
 import net.minecraft.sounds.SoundEvent;
 import net.rasanovum.viaromana.client.gui.GuiConstants;
 
@@ -39,9 +39,7 @@ public class AnimatedButton extends CompatAbstractButton {
     private int labelMinX = Integer.MIN_VALUE;
     private int labelMaxX = Integer.MAX_VALUE;
 
-    public AnimatedButton(int x, int y, int size, Component message, Component tooltip, Runnable onPress,
-            ResourceLocation image, @Nullable Animation animation, @Nullable ResourceLocation sound,
-            boolean fixedTooltipPosition, float hoverBrightness) {
+    public AnimatedButton(int x, int y, int size, Component message, Component tooltip, Runnable onPress, ResourceLocation image, @Nullable Animation animation, @Nullable ResourceLocation sound, boolean fixedTooltipPosition, float hoverBrightness) {
         super(x, y, size, size, message);
         this.onPress = onPress;
         this.image = image;
@@ -124,7 +122,7 @@ public class AnimatedButton extends CompatAbstractButton {
     public void playDownSound(SoundManager soundManager) {
         if (this.soundEffectLocation != null) {
             SoundEvent soundEvent = SoundEvent.createVariableRangeEvent(this.soundEffectLocation);
-            soundManager.play(SimpleSoundInstance.forUI(soundEvent, 1.0F));
+            soundManager.play(ClientCompat.uiSound(soundEvent, 1.0F));
         } else {
             super.playDownSound(soundManager);
         }
@@ -189,7 +187,9 @@ public class AnimatedButton extends CompatAbstractButton {
     public record Animation(ResourceLocation texture, int frames, int initialEnd, int loopStart, int offStart) {}
 
     private static class AnimationController {
-        private enum State {IDLE, INITIAL, LOOP, OFF}
+        private enum State {
+            IDLE, INITIAL, LOOP, OFF
+        }
 
         private final Animation animation;
         private State state = State.IDLE;

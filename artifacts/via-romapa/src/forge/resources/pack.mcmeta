@@ -1,6 +1,0 @@
-{
-  "pack": {
-    ${pack_format_fields},
-    "description": "Via Romapa resources"
-  }
-}

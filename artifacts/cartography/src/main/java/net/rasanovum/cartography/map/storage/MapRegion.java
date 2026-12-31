@@ -98,9 +98,11 @@ public final class MapRegion {
     }
 
     byte[] encodeBiomeRegion() throws IOException {
-        return sourceRevision == 0 ? null : TerrainSectionCodec.encodeSparse(sourceRevision, generated,
-                MASK_BYTES, 0, TerrainSampleCodec.CHUNK_COLOR_BYTES, null,
-                (output, chunk) -> output.put(biomeChunks[chunk]));
+        return sourceRevision == 0
+                ? null
+                : TerrainSectionCodec.encodeSparse(sourceRevision, generated,
+                        MASK_BYTES, 0, TerrainSampleCodec.CHUNK_COLOR_BYTES, null,
+                        (output, chunk) -> output.put(biomeChunks[chunk]));
     }
 
     WorldRegion worldRegion() {

@@ -33,8 +33,7 @@ public final class TerrainProjection implements AutoCloseable {
     private boolean cacheLimited;
     Consumer<MapRegionVersion> invalidated = region -> {};
 
-    public TerrainProjection(Path file, UUID identity, long paletteRevision,
-                             long decodedBudget) throws IOException {
+    public TerrainProjection(Path file, UUID identity, long paletteRevision, long decodedBudget) throws IOException {
         if (paletteRevision <= 0 || decodedBudget < RegionMip.DECODED_BYTES) {
             throw new IllegalArgumentException("Mip budget or palette revision");
         }
@@ -73,8 +72,7 @@ public final class TerrainProjection implements AutoCloseable {
         }
     }
 
-    public void authorizeDelta(long deliveryEpoch, Collection<MapRegionVersion> updated, Collection<Long> removed)
-            throws IOException {
+    public void authorizeDelta(long deliveryEpoch, Collection<MapRegionVersion> updated, Collection<Long> removed) throws IOException {
         if (!ready || epoch != deliveryEpoch) return;
         try {
             for (long key : removed) {
@@ -90,7 +88,8 @@ public final class TerrainProjection implements AutoCloseable {
     private void reconcile(MapRegionVersion version, boolean exact) throws IOException {
         var previous = projected.get(version.key());
         if (previous != null && previous.biomeRevision() == version.source()
-                && previous.worldRevision() == version.terrain()) return;
+                && previous.worldRevision() == version.terrain())
+            return;
         if (previous == null && !store.contains(version.x(), version.z())) return;
         MapRegion region = matching(version, exact);
         if (revision(region).equals(previous) || previous == null && region.sourceRevision() == 0 && region.terrainRevision() == 0) return;
@@ -102,7 +101,8 @@ public final class TerrainProjection implements AutoCloseable {
         var actual = projected.get(version.key());
         if (actual == null) return false;
         return section == TerrainSection.BIOME
-                ? actual.biomeRevision() == version.source() : actual.worldRevision() == version.terrain();
+                ? actual.biomeRevision() == version.source()
+                : actual.worldRevision() == version.terrain();
     }
 
     public long missingWorldGroups(MapRegionVersion version, long wanted) throws IOException {
@@ -152,8 +152,7 @@ public final class TerrainProjection implements AutoCloseable {
     }
 
     /** Leave unknown cells null so gaps stay visible to the caller. */
-    public Cell[] cellGrid(int x, int z, int width, int height, int level,
-                                java.util.function.BooleanSupplier current) throws IOException {
+    public Cell[] cellGrid(int x, int z, int width, int height, int level, java.util.function.BooleanSupplier current) throws IOException {
         Cell[] result = new Cell[width * height];
         if (!ready) return result;
         if (level >= TerrainPyramid.REGION_LEVEL) {
@@ -169,8 +168,7 @@ public final class TerrainProjection implements AutoCloseable {
         return result;
     }
 
-    public byte[][] chunkGrid(int cx0, int cz0, int cw, int ch, boolean world,
-                              java.util.function.BooleanSupplier current) throws IOException {
+    public byte[][] chunkGrid(int cx0, int cz0, int cw, int ch, boolean world, java.util.function.BooleanSupplier current) throws IOException {
         byte[][] output = null;
         for (int rz = cz0 >> 5; rz <= (cz0 + ch - 1) >> 5; rz++) {
             for (int rx = cx0 >> 5; rx <= (cx0 + cw - 1) >> 5; rx++) {
@@ -224,8 +222,7 @@ public final class TerrainProjection implements AutoCloseable {
         return matching(version.x(), version.z(), version.source(), version.terrain(), retained);
     }
 
-    private MapRegion matching(int x, int z, long source, long terrain,
-                               TerrainSectionStore.ProjectionRevision retained) throws IOException {
+    private MapRegion matching(int x, int z, long source, long terrain, TerrainSectionStore.ProjectionRevision retained) throws IOException {
         byte[] biome = store.biomeRegion(x, z);
         byte[] worldOverview = store.worldOverview(x, z);
         if (!matches(biome, source, retained == null ? 0 : retained.biomeRevision())) biome = null;
@@ -269,8 +266,7 @@ public final class TerrainProjection implements AutoCloseable {
         return mask;
     }
 
-    public boolean acceptRegionSection(long deliveryEpoch, int x, int z, byte[] encoded, boolean worldOverview)
-            throws IOException {
+    public boolean acceptRegionSection(long deliveryEpoch, int x, int z, byte[] encoded, boolean worldOverview) throws IOException {
         MapRegionVersion allowed = allowed(deliveryEpoch, x, z);
         if (allowed == null || (worldOverview ? allowed.terrain() : allowed.source()) == 0) return false;
         try {
@@ -370,7 +366,8 @@ public final class TerrainProjection implements AutoCloseable {
 
     private static boolean unchanged(MapRegion before, MapRegion after, int chunk) {
         if (before.sourceRevision() != after.sourceRevision()
-                && !Arrays.equals(before.biomeChunk(chunk), after.biomeChunk(chunk))) return false;
+                && !Arrays.equals(before.biomeChunk(chunk), after.biomeChunk(chunk)))
+            return false;
         var previous = before.worldRegion();
         var next = after.worldRegion();
         int group = WorldRegion.groupIndex(chunk);
@@ -381,8 +378,7 @@ public final class TerrainProjection implements AutoCloseable {
         return true;
     }
 
-    private void regionalGrid(int x0, int z0, int width, int height, int level, Cell[] result,
-                              java.util.function.BooleanSupplier current) throws IOException {
+    private void regionalGrid(int x0, int z0, int width, int height, int level, Cell[] result, java.util.function.BooleanSupplier current) throws IOException {
         int edge = 1 << (TerrainPyramid.REGION_LEVEL - level);
         int x1 = x0 + width;
         int z1 = z0 + height;
@@ -406,7 +402,8 @@ public final class TerrainProjection implements AutoCloseable {
                 for (int z = Math.max(z0, rz * edge); z < Math.min(z1, (rz + 1) * edge); z++) {
                     int index = (z - z0) * width + left - x0;
                     for (int x = left; x < right; x++) {
-                        Cell cell = region != null ? nativeCell(region, x << 3, z << 3)
+                        Cell cell = region != null
+                                ? nativeCell(region, x << 3, z << 3)
                                 : mip != null ? mip.get(x, z, level) : RegionMip.summary(summary, x, z, level);
                         if (cell.resolved().known() != 0) result[index] = cell;
                         index++;
@@ -425,8 +422,7 @@ public final class TerrainProjection implements AutoCloseable {
     public long worldGroupBytes() { return store.worldGroupBytes(); }
     public boolean cacheLimited() { return cacheLimited; }
 
-    public Set<Long> trimCache(long totalBudget, long worldGroupBudget, java.util.function.LongPredicate visible)
-            throws IOException {
+    public Set<Long> trimCache(long totalBudget, long worldGroupBudget, java.util.function.LongPredicate visible) throws IOException {
         long excess = Math.max(0, store.cacheBytes() - totalBudget);
         store.trimWorldGroups(Math.max(0, Math.min(worldGroupBudget, store.worldGroupBytes() - excess)));
         Set<Long> evicted = new HashSet<>();

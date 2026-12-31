@@ -8,8 +8,7 @@ import net.rasanovum.rosetta.util.AttributeCompat;
 import net.rasanovum.viaromana.addons.builtin.passive.speedboost.NodeProximitySpeedEffect;
 
 public final class FieldOfViewHelper {
-    private static final String PROXIMITY_MODIFIER =
-            AttributeCompat.canonicalModifierKey(NodeProximitySpeedEffect.MODIFIER_KEY);
+    private static final String PROXIMITY_MODIFIER = AttributeCompat.canonicalModifierKey(NodeProximitySpeedEffect.MODIFIER_KEY);
 
     private FieldOfViewHelper() {}
 

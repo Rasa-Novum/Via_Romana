@@ -9,7 +9,8 @@ import net.rasanovum.rosetta.network.RosettaPacket;
 import net.rasanovum.viaromana.travel.TravelService;
 
 public record TeleportRequestC2S(BlockPos originSignPos, BlockPos destinationPos, boolean autoWalkRequested)
-        implements RosettaPacket {
+        implements
+            RosettaPacket {
     public TeleportRequestC2S(FriendlyByteBuf buf) {
         this(PacketCollections.readNullable(buf, in -> in.readBlockPos()), buf.readBlockPos(), buf.readBoolean());
     }

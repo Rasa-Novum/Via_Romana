@@ -9,8 +9,7 @@ public record NodeType(ResourceLocation key, boolean canTeleport, boolean canPat
     private static final KeyedRegistry<NodeType> BY_KEY = new KeyedRegistry<>("NodeType", NodeType::key);
 
     public static final NodeType TELEPORT = register(RegistryCompat.getLocation("via_romana:teleport"), true, true);
-    public static final NodeType CHARTING_PREVIEW =
-            register(RegistryCompat.getLocation("via_romana:charting_preview"), false, true);
+    public static final NodeType CHARTING_PREVIEW = register(RegistryCompat.getLocation("via_romana:charting_preview"), false, true);
     public static final BufferCodec<NodeType> CODEC = new BufferCodec<>(
             (buffer, type) -> buffer.writeResourceLocation(type.key()), buffer -> byKey(buffer.readResourceLocation()));
 

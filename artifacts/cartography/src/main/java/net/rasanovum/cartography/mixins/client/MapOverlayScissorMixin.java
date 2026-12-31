@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 //?}
 
-@Mixin(value = RenderSystem.class, remap = false)
+@Mixin(RenderSystem.class)
 abstract class MapOverlayScissorMixin {
     //? if <26.1 {
     @ModifyVariable(method = "enableScissor", at = @At("HEAD"), argsOnly = true, ordinal = 0)

@@ -1,15 +1,15 @@
 package net.rasanovum.viaromana.client.gui;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -19,17 +19,13 @@ import net.rasanovum.cartography.client.gui.MapCoordinateSystem.MapRenderInfo;
 import net.rasanovum.cartography.client.gui.MapOverlay;
 import net.rasanovum.cartography.client.gui.MapSurface;
 import net.rasanovum.cartography.client.gui.MapViewport;
-import net.rasanovum.cartography.client.map.MapScene;
 import net.rasanovum.cartography.client.map.MapStyle;
 import net.rasanovum.cartography.client.map.MapViewportConfig;
 import net.rasanovum.rosetta.util.ClientCompat;
-import net.rasanovum.viaromana.ViaRomana;
 import net.rasanovum.viaromana.client.data.ClientGraphContext;
-import net.rasanovum.viaromana.client.map.ClientMapGraphAdapter.Network;
 import net.rasanovum.viaromana.client.map.MapScope;
+import net.rasanovum.viaromana.client.map.MapScope.GroupMarker;
 import net.rasanovum.viaromana.client.map.MapScope.MapElement;
-import net.rasanovum.viaromana.path.PathNetwork;
-import net.rasanovum.viaromana.group.GroupStore;
 import net.rasanovum.viaromana.client.map.PathMapStyle;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
@@ -42,24 +38,15 @@ public final class MapViewportController implements AutoCloseable {
     private MapSurface surface;
     private MapOverlay overlay;
     private final int markerSize;
-    private final BlockPos source;
+    private final ClientGraphContext.View view;
     private final Set<UUID> unfoldedGroups = new HashSet<>();
-    private MapScene scene;
-    private MapScope scope;
-    private final UUID scopeId;
-    private long topologyRevision = -1;
-    private long groupRevision = -1;
-    private CompletableFuture<Network> preparedNetwork;
-    private CompletableFuture<MapScene> sceneRequest;
-    private long retrySceneAt;
     private Player markerPlayer;
     private ResourceLocation markerSkin;
 
     public MapViewportController(MapViewportConfig config, int markerSize, BlockPos source, UUID scopeId) {
         this.config = config;
         this.markerSize = markerSize;
-        this.source = source;
-        this.scopeId = scopeId;
+        view = ClientGraphContext.getInstance().view(scopeId, source);
     }
 
     public void setBounds(int x, int y, int width, int height) {
@@ -71,58 +58,15 @@ public final class MapViewportController implements AutoCloseable {
 
     public MapSurface surface() { return surface; }
 
-    public MapScope scope() { return scope; }
+    public MapScope scope() { return view.scope(); }
 
-    private void initializeScope(MapScope initial) {
-        scope = initial;
-        topologyRevision = PathNetwork.TYPE.revision();
-        groupRevision = GroupStore.clientRevision();
-        refreshScene();
-    }
+    public boolean hasScene() { return view.scene() != null; }
 
-    private void refreshScene() {
-        ClientGraphContext graph = ClientGraphContext.getInstance();
-        CompletableFuture<Network> network = graph.prepareMapNetwork(scopeId);
-        if (network == preparedNetwork && sceneRequest != null && !sceneRequest.isCompletedExceptionally()) return;
-        preparedNetwork = network;
-        retrySceneAt = 0;
-        requestScene(graph);
-    }
+    public void whenScenePrepared(Runnable observer) { view.whenScenePrepared(observer); }
 
-    public boolean refreshScope() {
-        return refreshScope(pos -> true);
-    }
+    public boolean refreshScope() { return refreshScope(pos -> true); }
 
-    public boolean refreshScope(Predicate<BlockPos> includesDestination) {
-        if (topologyRevision != PathNetwork.TYPE.revision() || groupRevision != GroupStore.clientRevision()) {
-            MapScope current = ClientGraphContext.getInstance().getMapScope(scopeId, includesDestination, source).orElse(null);
-            if (current == null) return false;
-            initializeScope(current);
-        }
-        if (sceneRequest != null && sceneRequest.isCompletedExceptionally()) {
-            if (retrySceneAt == 0) retrySceneAt = System.nanoTime() + 1_000_000_000L;
-            if (System.nanoTime() >= retrySceneAt) refreshScene();
-        }
-        return scope != null;
-    }
-
-    private void requestScene(ClientGraphContext graph) {
-        if (sceneRequest != null) sceneRequest.cancel(false);
-        var request = graph.requestMapScene(scopeId, source);
-        sceneRequest = request;
-        if (request.isDone() && !request.isCompletedExceptionally()) {
-            scene = request.getNow(null);
-            return;
-        }
-        request.whenCompleteAsync((ready, error) -> {
-            if (sceneRequest != request) return;
-            if (error == null) {
-                if (ready != null) scene = ready;
-            } else if (!(error instanceof CancellationException) && !(error.getCause() instanceof CancellationException)) {
-                ViaRomana.LOGGER.error("Failed to load map for scope {}", scopeId, error);
-            }
-        }, Minecraft.getInstance());
-    }
+    public boolean refreshScope(Predicate<BlockPos> includesDestination) { return view.refreshScope(includesDestination); }
 
     public interface DestinationOverlay extends MapOverlay {
         boolean onPrimaryClick(MapViewport frame, double mouseX, double mouseY, int modifiers);
@@ -133,60 +77,34 @@ public final class MapViewportController implements AutoCloseable {
         }
     }
 
-    public void setOverlay(MapOverlay overlay) {
-        this.overlay = overlay;
-    }
+    public void setOverlay(MapOverlay overlay) { this.overlay = overlay; }
 
-    public MapViewport render(GuiGraphics graphics, float progress, int mouseX, int mouseY,
-                              float deltaSeconds, Runnable beforeDraw) {
-        return surface.render(graphics, scene, config, progress, 1.0f, mouseX, mouseY, deltaSeconds, beforeDraw);
+    public MapViewport render(GuiGraphics graphics, float progress, int mouseX, int mouseY, float deltaSeconds, Runnable beforeDraw) {
+        return surface.render(graphics, view.scene(), config, progress, 1.0f, mouseX, mouseY, deltaSeconds, beforeDraw);
     }
 
     public Set<UUID> unfoldedGroups() { return unfoldedGroups; }
 
-    public MapElement.DirectDestination findDestinationAt(
-            double mouseX, double mouseY, Predicate<BlockPos> selectable) {
-        return (MapElement.DirectDestination) findElementAt(mouseX, mouseY, selectable, pos -> false);
+    public MapElement findElementAt(double mouseX, double mouseY, Predicate<BlockPos> selectable) {
+        return findElementAt(mouseX, mouseY, selectable, selectable, group -> true);
     }
 
-    public MapElement.Group findGroupAt(
-            double mouseX, double mouseY, Predicate<BlockPos> selectable) {
-        return (MapElement.Group) findElementAt(mouseX, mouseY, pos -> false, selectable);
-    }
-
-    public MapElement findElementAt(double mouseX, double mouseY,
-            Predicate<BlockPos> selectable) {
-        return findElementAt(mouseX, mouseY, selectable, selectable);
-    }
-
-    public MapElement findElementAt(double mouseX, double mouseY,
-            Predicate<BlockPos> directSelectable, Predicate<BlockPos> groupSelectable) {
-        return findElementAt(mouseX, mouseY, directSelectable, groupSelectable, group -> true);
-    }
-
-    public MapElement findElementAt(double mouseX, double mouseY, Predicate<BlockPos> directSelectable,
-            Predicate<BlockPos> groupSelectable, Predicate<MapElement.Group> groupVisible) {
-        MapViewport view = surface.viewport();
-        if (view == null || scope == null || !surface.acceptsInput(mouseX, mouseY) || !view.isMarkerVisibleAt(mouseX, mouseY)) return null;
+    public MapElement findElementAt(double mouseX, double mouseY, Predicate<BlockPos> directSelectable, Predicate<BlockPos> groupSelectable, Predicate<GroupMarker> groupVisible) {
+        MapViewport viewport = surface.viewport();
+        if (viewport == null || scope() == null || !surface.acceptsInput(mouseX, mouseY) || !viewport.isMarkerVisibleAt(mouseX, mouseY))
+            return null;
         boolean animated = surface.config().animateReveal();
-        MapElement.Group[] groupHit = new MapElement.Group[1];
-        MapElement directHit = MapDestinationOverlay.visitVisible(scope.elements(), view, unfoldedGroups, group -> {}, element -> {
-            if (element instanceof MapElement.DirectDestination) {
-                return MapDestinationOverlay.selectable(element, source, directSelectable)
-                        && MapDestinationOverlay.geometry(element, view, markerSize, animated).hits(mouseX, mouseY);
-            }
-            if (groupHit[0] == null && element instanceof MapElement.Group group
-                    && groupVisible.test(group)
-                    && MapDestinationOverlay.selectable(group, source, groupSelectable)
-                    && MapDestinationOverlay.geometry(group, view, markerSize, animated).hits(mouseX, mouseY)) {
-                groupHit[0] = group;
-            }
-            return false;
+        var hit = new MapDestinationOverlay.MarkerHit(mouseX, mouseY);
+        MapDestinationOverlay.visitVisible(scope().elements(), viewport, unfoldedGroups, group -> {}, element -> {
+            if (!hit.accepts(element) || element instanceof GroupMarker group && !groupVisible.test(group)) return false;
+            var selectable = element instanceof GroupMarker ? groupSelectable : directSelectable;
+            return MapDestinationOverlay.selectable(element, view.source(), selectable)
+                    && hit.test(element, MapDestinationOverlay.geometry(element, viewport, markerSize, animated));
         });
-        return directHit != null ? directHit : groupHit[0];
+        return hit.element;
     }
 
-    public void zoomToGroup(MapElement.Group group) {
+    public void zoomToGroup(GroupMarker group) {
         BoundingBox bounds = group.bounds();
         int padX = (int) ((bounds.maxX() - bounds.minX()) * 0.15f);
         int padZ = (int) ((bounds.maxZ() - bounds.minZ()) * 0.15f);
@@ -215,43 +133,31 @@ public final class MapViewportController implements AutoCloseable {
     }
 
     public static void playOpenSound() {
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0f));
+        Minecraft.getInstance().getSoundManager().play(ClientCompat.uiSound(SoundEvents.BOOK_PAGE_TURN, 1.0f));
     }
 
     public void renderPlayerMarker(GuiGraphics graphics) {
-        Player player = activeMarkerPlayer();
-        if (player == null) return;
-        MapDestinationOverlay.renderPlayerMarker(graphics, surface.renderer(), surface.viewport(), player.getX(), player.getZ(),
-                markerSkin, player.getYRot(), PLAYER_HEAD_SIZE, PLAYER_FOV_SIZE);
+        if (surface.viewport() == null || !MapViewport.isMarkerVisible(surface.alpha())) return;
+        Map<ResourceLocation, List<MapDestinationOverlay.MarkerDrawCall>> batches = new LinkedHashMap<>(2);
+        appendPlayerMarker(batches);
+        MapDestinationOverlay.flush(graphics, surface.viewport(), batches);
     }
 
-    public void appendPlayerMarker(java.util.Map<ResourceLocation, java.util.List<MapDestinationOverlay.MarkerDrawCall>> batches) {
-        Player player = activeMarkerPlayer();
-        if (player == null) return;
-        MapDestinationOverlay.appendPlayerMarker(batches, surface.renderer(), surface.viewport(), player.getX(), player.getZ(),
-                markerSkin, player.getYRot(), PLAYER_HEAD_SIZE, PLAYER_FOV_SIZE);
-    }
-
-    private Player activeMarkerPlayer() {
+    public void appendPlayerMarker(Map<ResourceLocation, List<MapDestinationOverlay.MarkerDrawCall>> batches) {
         Minecraft minecraft = Minecraft.getInstance();
         Player player = minecraft.player;
-        if (player == null || surface.alpha() <= 0.05f) return null;
+        if (player == null || !MapViewport.isMarkerVisible(surface.alpha())) return;
         if (player != markerPlayer) {
             markerPlayer = player;
             markerSkin = ClientCompat.getPlayerSkin(minecraft, player);
         }
-        return player;
+        MapDestinationOverlay.appendPlayerMarker(batches, surface.renderer(), surface.viewport(), player.getX(), player.getZ(),
+                markerSkin, player.getYRot(), PLAYER_HEAD_SIZE, PLAYER_FOV_SIZE);
     }
 
     @Override
     public void close() {
-        if (sceneRequest != null) sceneRequest.cancel(false);
-        sceneRequest = null;
-        retrySceneAt = 0;
-        preparedNetwork = null;
-        scene = null;
-        scope = null;
-        topologyRevision = groupRevision = -1;
+        view.close();
         markerPlayer = null;
         markerSkin = null;
         unfoldedGroups.clear();

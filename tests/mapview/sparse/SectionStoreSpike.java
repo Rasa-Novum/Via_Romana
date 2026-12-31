@@ -53,8 +53,7 @@ final class SectionStoreSpike {
         return new TerrainPyramid.Sample(rgb, id >>> 2 == 12, 0);
     }
 
-    static Sections sections(long biomeRev, long worldRev, byte[] biomeRaster,
-                             byte[] mask, byte[][] chunks) throws IOException {
+    static Sections sections(long biomeRev, long worldRev, byte[] biomeRaster, byte[] mask, byte[][] chunks) throws IOException {
         byte[] biome = biomeRev == 0 ? null : encode(biomeRev, biomeRaster);
         byte[] overview = null;
         byte[][] fine = new byte[GROUPS][];
@@ -160,7 +159,8 @@ final class SectionStoreSpike {
             flushNanos += System.nanoTime() - t;
         }
 
-        @Override public void close() {
+        @Override
+        public void close() {
             flush();
             System.out.printf(Locale.ROOT,
                     "regions=%d sections=%d/%d/%d logicalMiB=%.2f timeMs=%.1f flushMs=%.1f%n",
@@ -239,7 +239,8 @@ final class SectionStoreSpike {
         for (int i = 0; i < count; i++) {
             long key;
             do {
-                key = dense ? morton(i % 142 - 71, i / 142 - 71)
+                key = dense
+                        ? morton(i % 142 - 71, i / 142 - 71)
                         : morton(random.nextInt(78125) - 39062, random.nextInt(78125) - 39062);
             } while (!seen.add(key));
             write.put(key, templates[i % templates.length]);

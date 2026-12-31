@@ -5,7 +5,6 @@ import net.rasanovum.rosetta.util.RegistryCompat;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -13,7 +12,7 @@ import net.rasanovum.viaromana.util.SignEditHelper;
 import net.minecraft.resources.ResourceLocation;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
-public class WarpBlockScreen extends Screen {
+public class WarpBlockScreen extends ViaRomanaScreen {
     private static final ResourceLocation WARP_BLOCK_TEXTURE = RegistryCompat.getLocation("via_romana:textures/screens/warp_block_texture.png");
     private final BlockPos blockPos;
 
@@ -37,17 +36,10 @@ public class WarpBlockScreen extends Screen {
         }
     }
 
-    //? if >1.21
     @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-    }
-
-    @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
-
+    protected void drawScreen(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         //? if >1.21
-        this.renderTransparentBackground(guiGraphics);
+        drawWorldBackground(guiGraphics);
 
         Component title = this.getTitle();
         int titleWidth = this.font.width(title);
@@ -60,7 +52,7 @@ public class WarpBlockScreen extends Screen {
 
         GuiCompat.blit(guiGraphics, WARP_BLOCK_TEXTURE, drawX, drawY, 0, 0, textureSize, textureSize, 128, 128);
 
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        super.drawScreen(guiGraphics, mouseX, mouseY, partialTick);
     }
 
     @Override

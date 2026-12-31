@@ -41,7 +41,11 @@ STUBS = {
  public ServerLevel(net.minecraft.server.MinecraftServer server) { this.server=server; }
  public net.minecraft.server.MinecraftServer getServer() { return server; }
 }""",
-"net.minecraft.server.level.ServerPlayer": """public class ServerPlayer {
+"net.minecraft.world.entity.player.Player": """public abstract class Player {
+ public abstract boolean isCreative();
+ public abstract boolean isSpectator();
+}""",
+"net.minecraft.server.level.ServerPlayer": """public class ServerPlayer extends net.minecraft.world.entity.player.Player {
  final java.util.UUID id=java.util.UUID.randomUUID();
  public ServerLevel world; public boolean alive=true; public int experienceLevel=20;
  public net.minecraft.world.phys.Vec3 position=new net.minecraft.world.phys.Vec3(50.5,.5,.5);

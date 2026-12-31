@@ -10,8 +10,7 @@ public final class PathMapStyle {
     public static final float EDGE_GRAIN = 1.0f;
     public static final MapViewportConfig.TileSet PARCHMENT_TILES = MapViewportConfig.TileSet.numbered(
             "via_romana:textures/screens/background_tile/", 4, 12, 4, 32);
-    public static final MapViewportConfig.Background PARCHMENT_BACKGROUND =
-            MapViewportConfig.Background.tiled(PARCHMENT_TILES);
+    public static final MapViewportConfig.Background PARCHMENT_BACKGROUND = MapViewportConfig.Background.tiled(PARCHMENT_TILES);
     private static final float MAP_OPACITY = 0.6f;
     private static final boolean WEATHER_RENDERING = true;
 

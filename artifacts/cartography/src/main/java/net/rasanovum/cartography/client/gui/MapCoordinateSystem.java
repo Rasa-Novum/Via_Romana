@@ -21,8 +21,7 @@ public record MapCoordinateSystem(Layout layout, float zoom, float panX, float p
         panY = finitePan(panY);
     }
 
-    public MapCoordinateSystem(int worldStartX, int worldStartZ, int bakedW, int bakedH,
-            int bakeScale, int offX, int offY, float zoom, float panX, float panY) {
+    public MapCoordinateSystem(int worldStartX, int worldStartZ, int bakedW, int bakedH, int bakeScale, int offX, int offY, float zoom, float panX, float panY) {
         this(new Layout(worldStartX, worldStartZ, bakedW, bakedH, bakeScale, offX, offY), zoom, panX, panY);
     }
 
@@ -34,14 +33,12 @@ public record MapCoordinateSystem(Layout layout, float zoom, float panX, float p
     public int offX() { return layout.offX(); }
     public int offY() { return layout.offY(); }
 
-    public MapCoordinateSystem(
-            BlockPos min, BlockPos max, int origW, int origH, int bakedW, int bakedH, int bakeScale) {
+    public MapCoordinateSystem(BlockPos min, BlockPos max, int origW, int origH, int bakedW, int bakedH, int bakeScale) {
         this(min.getX(), min.getZ(), bakedW, bakedH, bakeScale,
                 (bakedW - origW) / 2, (bakedH - origH) / 2, 1.0f, 0.0f, 0.0f);
     }
 
-    public static MapRenderInfo resolveWorld(int viewportX, int viewportY, int viewportW, int viewportH,
-            double centerX, double centerZ, double scale) {
+    public static MapRenderInfo resolveWorld(int viewportX, int viewportY, int viewportW, int viewportH, double centerX, double centerZ, double scale) {
         float clamped = (float) Math.max(1e-5, Math.min(MAX_TOTAL_SCALE, scale));
         return new MapRenderInfo(viewportX, viewportY, viewportW, viewportH, clamped, clamped, clamped, 0, 0,
                 viewportX + viewportW * 0.5 - centerX * clamped,
@@ -52,19 +49,11 @@ public record MapCoordinateSystem(Layout layout, float zoom, float panX, float p
         return resolve(0, 0, screenW, screenH, margin, applyZoom);
     }
 
-    public MapRenderInfo resolve(
-            int viewportX, int viewportY, int viewportW, int viewportH, int margin, boolean applyZoom) {
+    public MapRenderInfo resolve(int viewportX, int viewportY, int viewportW, int viewportH, int margin, boolean applyZoom) {
         return resolve(viewportX, viewportY, viewportW, viewportH, margin, applyZoom, false);
     }
 
-    public MapRenderInfo resolve(
-            int viewportX,
-            int viewportY,
-            int viewportW,
-            int viewportH,
-            int margin,
-            boolean applyZoom,
-            boolean coverViewport) {
+    public MapRenderInfo resolve(int viewportX, int viewportY, int viewportW, int viewportH, int margin, boolean applyZoom, boolean coverViewport) {
         float bScale = calculateBaseScale(viewportW, viewportH, margin, coverViewport);
         float rScale = applyZoom ? renderScale(bScale) : bScale;
         float px = applyZoom ? clampPan(panX, layout.bakedW, layout.offX, viewportW, margin, rScale, bScale, coverViewport) : 0;
@@ -108,8 +97,7 @@ public record MapCoordinateSystem(Layout layout, float zoom, float panX, float p
         return Float.isFinite(pan) ? pan : 0;
     }
 
-    private static float clampPan(
-            float pan, int baked, int offset, int viewport, int margin, float scale, float baseScale, boolean cover) {
+    private static float clampPan(float pan, int baked, int offset, int viewport, int margin, float scale, float baseScale, boolean cover) {
         float extra = cover
                 ? baked * scale - available(viewport, margin)
                 : (baked - 2.0f * offset) * (scale - baseScale);
@@ -164,8 +152,7 @@ public record MapCoordinateSystem(Layout layout, float zoom, float panX, float p
         return zoomAt(mx, my, screenW, screenH, newZoom, margin, false);
     }
 
-    public MapCoordinateSystem zoomAt(
-            float mx, float my, int screenW, int screenH, float newZoom, int margin, boolean coverViewport) {
+    public MapCoordinateSystem zoomAt(float mx, float my, int screenW, int screenH, float newZoom, int margin, boolean coverViewport) {
         float bScale = calculateBaseScale(screenW, screenH, margin, coverViewport);
         float nextZoom = capZoom(newZoom, bScale);
 
@@ -183,15 +170,18 @@ public record MapCoordinateSystem(Layout layout, float zoom, float panX, float p
         return zoomToFit(min, max, screenW, screenH, margin, false);
     }
 
-    public MapCoordinateSystem zoomToFit(
-            BlockPos min, BlockPos max, int screenW, int screenH, int margin, boolean coverViewport) {
+    public MapCoordinateSystem zoomToFit(BlockPos min, BlockPos max, int screenW, int screenH, int margin, boolean coverViewport) {
+        return zoomToFit(min, max, screenW, screenH, margin, coverViewport, screenW, screenH);
+    }
+
+    MapCoordinateSystem zoomToFit(BlockPos min, BlockPos max, int screenW, int screenH, int margin, boolean coverViewport, int clipW, int clipH) {
         float bScale = calculateBaseScale(screenW, screenH, margin, coverViewport);
 
         float areaW = (float) Math.max(1, (long) max.getX() - min.getX() + 1) / layout.bakeScale;
         float areaH = (float) Math.max(1, (long) max.getZ() - min.getZ() + 1) / layout.bakeScale;
 
-        float targetW = screenW - margin * 4.0f;
-        float targetH = screenH - margin * 4.0f;
+        float targetW = Math.min(clipW, screenW - margin * 4.0f);
+        float targetH = Math.min(clipH, screenH - margin * 4.0f);
 
         float nextZoom = coverViewport
                 ? Math.max(targetW / (areaW * bScale), targetH / (areaH * bScale))
@@ -212,18 +202,15 @@ public record MapCoordinateSystem(Layout layout, float zoom, float panX, float p
         return new MapCoordinateSystem(layout, nextZoom, nextPanX, nextPanY);
     }
 
-    public MapCoordinateSystem centeredOn(
-            BlockPos center, int viewportW, int viewportH, int margin, float requestedZoom) {
+    public MapCoordinateSystem centeredOn(BlockPos center, int viewportW, int viewportH, int margin, float requestedZoom) {
         return centeredOn(center.getX(), center.getZ(), viewportW, viewportH, margin, requestedZoom);
     }
 
-    public MapCoordinateSystem centeredOn(
-            double centerX, double centerZ, int viewportW, int viewportH, int margin, float requestedScale) {
+    public MapCoordinateSystem centeredOn(double centerX, double centerZ, int viewportW, int viewportH, int margin, float requestedScale) {
         return centeredOn(centerX, centerZ, viewportW, viewportH, margin, requestedScale, false);
     }
 
-    MapCoordinateSystem centeredOn(double centerX, double centerZ, int viewportW, int viewportH,
-                                   int margin, float requestedScale, boolean coverViewport) {
+    MapCoordinateSystem centeredOn(double centerX, double centerZ, int viewportW, int viewportH, int margin, float requestedScale, boolean coverViewport) {
         if (!Double.isFinite(centerX) || !Double.isFinite(centerZ) || !Float.isFinite(requestedScale)) {
             return this;
         }

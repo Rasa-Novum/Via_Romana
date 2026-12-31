@@ -30,7 +30,8 @@ import static net.rasanovum.cartography.map.ByteNbtCursor.*;
 /** Workers decode detached chunks. Only the server thread may query the level for colours. */
 public class AnvilChunkReader {
 
-    private static final byte[] KEY_STATUS = ascii("Status");
+    private static final byte[] KEY_STATUS = ascii("status");
+    private static final byte[] LEGACY_STATUS = ascii("Status");
     private static final byte[] KEY_X_POS = ascii("xPos");
     private static final byte[] KEY_Z_POS = ascii("zPos");
     private static final byte[] KEY_HEIGHTMAPS = ascii("Heightmaps");
@@ -43,8 +44,10 @@ public class AnvilChunkReader {
     private static final byte[] KEY_BLOCK_LIGHT = ascii("BlockLight");
     private static final byte[] KEY_PALETTE = ascii("palette");
     private static final byte[] KEY_DATA = ascii("data");
-    private static final byte[] KEY_NAME = ascii("Name");
-    private static final byte[] KEY_PROPERTIES = ascii("Properties");
+    private static final byte[] KEY_ID = ascii("id");
+    private static final byte[] LEGACY_NAME = ascii("Name");
+    private static final byte[] KEY_PROPERTIES = ascii("properties");
+    private static final byte[] LEGACY_PROPERTIES = ascii("Properties");
     private static final byte[] VAL_STATUS_MC_FULL = ascii("minecraft:full");
     private static final byte[] VAL_STATUS_FULL = ascii("full");
     private static final Map<String, BlockState> blockStateCache = new ConcurrentHashMap<>();
@@ -78,8 +81,7 @@ public class AnvilChunkReader {
 
         @Override
         public MapColor get(BlockState state, BlockPos.MutableBlockPos pos) {
-            if (!vanillaBlocks.computeIfAbsent(state.getBlock(), block ->
-                    block.getClass().getName().startsWith("net.minecraft.")
+            if (!vanillaBlocks.computeIfAbsent(state.getBlock(), block -> block.getClass().getName().startsWith("net.minecraft.")
                     && "minecraft".equals(BuiltInRegistries.BLOCK.getKey(block).getNamespace()))) {
                 throw new NeedsWorld();
             }
@@ -91,8 +93,7 @@ public class AnvilChunkReader {
         }
     }
 
-    static List<DiskRaster> readBatchFromDisk(Context context, Path regionDir, List<ChunkPos> batch)
-            throws IOException {
+    static List<DiskRaster> readBatchFromDisk(Context context, Path regionDir, List<ChunkPos> batch) throws IOException {
         if (batch.isEmpty()) return List.of();
         ChunkPos first = batch.get(0);
         Path path = regionDir.resolve(
@@ -130,8 +131,7 @@ public class AnvilChunkReader {
         static final SectionIndex EMPTY = new SectionIndex(0, new int[0], null);
     }
 
-    static DiskRaster parseChunk(Context context, ChunkPos pos, byte[] nbt, int start, int end,
-            ChunkPixelRenderer.ColorResolver colors) throws IOException {
+    static DiskRaster parseChunk(Context context, ChunkPos pos, byte[] nbt, int start, int end, ChunkPixelRenderer.ColorResolver colors) throws IOException {
         ByteNbtCursor cursor = new ByteNbtCursor(nbt, start, end);
         cursor.readRootCompoundHeader();
 
@@ -151,7 +151,7 @@ public class AnvilChunkReader {
             } else if (cursor.tagType == TAG_INT && cursor.matches(KEY_Z_POS)) {
                 if (cursor.readI32() != WorldCompat.chunkZ(pos)) return null;
                 hasZ = true;
-            } else if (cursor.tagType == TAG_STRING && cursor.matches(KEY_STATUS)) {
+            } else if (cursor.tagType == TAG_STRING && (cursor.matches(KEY_STATUS) || cursor.matches(LEGACY_STATUS))) {
                 fullChunk = cursor.readStringMatches(VAL_STATUS_MC_FULL, VAL_STATUS_FULL);
                 if (!fullChunk) return null;
             } else if (!cavern && cursor.tagType == TAG_COMPOUND && cursor.matches(KEY_HEIGHTMAPS)) {
@@ -191,9 +191,7 @@ public class AnvilChunkReader {
         return rasterize(context, pos, nbt, sections, blocks, heights, colors);
     }
 
-    private static DiskRaster rasterize(Context context, ChunkPos pos, byte[] nbt, SectionIndex sections,
-                                        ChunkPixelRenderer.BlockProvider blocks, CeilingColumnScanner.Heights heights,
-                                        ChunkPixelRenderer.ColorResolver colors) {
+    private static DiskRaster rasterize(Context context, ChunkPos pos, byte[] nbt, SectionIndex sections, ChunkPixelRenderer.BlockProvider blocks, CeilingColumnScanner.Heights heights, ChunkPixelRenderer.ColorResolver colors) {
         var rasterContext = new ChunkPixelRenderer.RasterContext(context.minY(), context.hasCeiling(), context.logicalHeight(),
                 context.dimension() == Level.OVERWORLD && !context.hasCeiling());
         ChunkPixelRenderer.LightProvider light = sections.blockLight() == null
@@ -207,7 +205,8 @@ public class AnvilChunkReader {
         } catch (NeedsWorld deferred) {
             // Copy sampled columns before the next inflate reuses the buffer.
             var capturedBlocks = ColumnWindow.create(heights.surface(), heights.fluid(), 0).captureBlocks(blocks);
-            var capturedLight = sections.blockLight() == null ? light
+            var capturedLight = sections.blockLight() == null
+                    ? light
                     : ColumnWindow.create(heights.surface(), heights.fluid(), 1).captureLight(light);
             return new DiskRaster(pos, resolver -> ChunkPixelRenderer.renderFromProvider(rasterContext, pos,
                     capturedBlocks, heights.surface(), heights.fluid(), heights.floor(), capturedLight, resolver), true);
@@ -273,8 +272,7 @@ public class AnvilChunkReader {
         return new SectionIndex(minY, bsOffsets, blOffsets);
     }
 
-    private static ChunkPixelRenderer.BlockProvider createSectionProvider(
-            byte[] nbt, int end, int baseSectionY, int[] bsOffsets) {
+    private static ChunkPixelRenderer.BlockProvider createSectionProvider(byte[] nbt, int end, int baseSectionY, int[] bsOffsets) {
         AnvilSection[] sections = new AnvilSection[bsOffsets.length];
         boolean[] decoded = new boolean[bsOffsets.length];
         return new ChunkPixelRenderer.BlockProvider() {
@@ -312,20 +310,11 @@ public class AnvilChunkReader {
 
     private static AnvilSection decodeSection(byte[] nbt, int offset, int end) throws IOException {
         ByteNbtCursor cursor = new ByteNbtCursor(nbt, offset, end);
-        int paletteListOff = -1;
-        int paletteCount = 0;
+        BlockState[] palette = null;
         int dataOff = -1;
         while (cursor.nextEntry()) {
             if (cursor.tagType == TAG_LIST && cursor.matches(KEY_PALETTE)) {
-                int count = cursor.startCompoundList(3);
-                if (count > 4096) throw new IOException("Oversized block palette");
-                if (count > 0) {
-                    paletteListOff = cursor.pos;
-                    paletteCount = count;
-                    for (int i = 0; i < count; i++) {
-                        cursor.skip(TAG_COMPOUND, 4);
-                    }
-                }
+                palette = readPalette(cursor);
             } else if (cursor.tagType == TAG_LONG_ARRAY && cursor.matches(KEY_DATA)) {
                 dataOff = cursor.pos;
                 cursor.skipArray(3);
@@ -333,27 +322,39 @@ public class AnvilChunkReader {
                 cursor.skipValue(3);
             }
         }
-        if (paletteListOff < 0) throw new IOException("Missing block palette");
-        int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(paletteCount - 1));
+        if (palette == null) throw new IOException("Missing block palette");
+        int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(palette.length - 1));
         int valuesPerLong = 64 / bits;
-        if (paletteCount > 1 && (dataOff < 0 || readIntUnchecked(nbt, dataOff) != (4095 / valuesPerLong) + 1)) {
+        if (palette.length > 1 && (dataOff < 0 || readIntUnchecked(nbt, dataOff) != (4095 / valuesPerLong) + 1)) {
             throw new IOException("Invalid packed block states");
         }
 
-        BlockState[] palette = new BlockState[paletteCount];
-        cursor.pos = paletteListOff;
-        for (int i = 0; i < paletteCount; i++) palette[i] = readBlockState(cursor);
-        long[] data = paletteCount > 1 ? readLongArrayUnchecked(nbt, dataOff) : null;
+        long[] data = palette.length > 1 ? readLongArrayUnchecked(nbt, dataOff) : null;
         return new AnvilSection(palette, data, bits, valuesPerLong);
+    }
+
+    private static BlockState[] readPalette(ByteNbtCursor cursor) throws IOException {
+        int type = cursor.readByte();
+        int count = cursor.readI32();
+        if ((type != TAG_STRING && type != TAG_COMPOUND) || count < 1 || count > 4096) {
+            throw new IOException("Invalid block palette");
+        }
+        BlockState[] palette = new BlockState[count];
+        for (int i = 0; i < count; i++) {
+            BlockState state = type == TAG_STRING ? lookupBlockState(cursor.readString()) : readBlockState(cursor);
+            if (state != null && !state.isAir()) palette[i] = state;
+        }
+        return palette;
     }
 
     private static BlockState readBlockState(ByteNbtCursor cursor) throws IOException {
         String name = null;
         int propsOff = -1;
         while (cursor.nextEntry()) {
-            if (cursor.tagType == TAG_STRING && cursor.matches(KEY_NAME)) {
+            // Mixed palettes wrap plain block IDs in a compound with an empty key.
+            if (cursor.tagType == TAG_STRING && (cursor.nameLen == 0 || cursor.matches(KEY_ID) || cursor.matches(LEGACY_NAME))) {
                 name = cursor.readString();
-            } else if (cursor.tagType == TAG_COMPOUND && cursor.matches(KEY_PROPERTIES)) {
+            } else if (cursor.tagType == TAG_COMPOUND && (cursor.matches(KEY_PROPERTIES) || cursor.matches(LEGACY_PROPERTIES))) {
                 propsOff = cursor.pos;
                 cursor.skip(TAG_COMPOUND, 4);
             } else {
@@ -362,7 +363,6 @@ public class AnvilChunkReader {
         }
         if (name == null || name.isEmpty()) return null;
         BlockState state = lookupBlockState(name);
-        if (state.isAir()) return null;
         // State properties such as log axis can change the map colour.
         if (propsOff >= 0) {
             int savedPos = cursor.pos;
@@ -412,17 +412,19 @@ public class AnvilChunkReader {
                 int count = window.surfaceCount(column);
                 if (count == 0) {
                     count = 1 - above;
-                } else if (fluid != null && (fluid[column] > surface[column]
-                        || fluid[column] < surface[column] - ChunkPixelRenderer.SURFACE_SCAN_DEPTH)) {
-                    count += 1 + above;
-                }
+                } else
+                    if (fluid != null && (fluid[column] > surface[column]
+                            || fluid[column] < surface[column] - ChunkPixelRenderer.SURFACE_SCAN_DEPTH)) {
+                                count += 1 + above;
+                            }
                 offsets[column + 1] = (short) (offsets[column] + count);
             }
             return window;
         }
 
         private int surfaceCount(int column) {
-            return surface[column] == CeilingColumnScanner.SOLID_WALL_Y ? 0
+            return surface[column] == CeilingColumnScanner.SOLID_WALL_Y
+                    ? 0
                     : ChunkPixelRenderer.SURFACE_SCAN_DEPTH + 1 + above;
         }
 
@@ -491,8 +493,8 @@ public class AnvilChunkReader {
     }
 
     private static BlockState lookupBlockState(String name) {
-        return blockStateCache.computeIfAbsent(name, k ->
-                RegistryCompat.registryGet(BuiltInRegistries.BLOCK, RegistryCompat.getLocation(k)).defaultBlockState());
+        return blockStateCache.computeIfAbsent(name,
+                k -> RegistryCompat.registryGet(BuiltInRegistries.BLOCK, RegistryCompat.getLocation(k)).defaultBlockState());
     }
 
     private static <T extends Comparable<T>> BlockState withProperty(BlockState state, Property<T> property, String value) {

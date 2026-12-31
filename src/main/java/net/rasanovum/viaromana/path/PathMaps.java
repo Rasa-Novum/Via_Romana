@@ -64,7 +64,7 @@ public final class PathMaps {
         PathGraph graph = PathNetwork.TYPE.server(level);
         if (!graph.available()) return CompletableFuture.completedFuture(null);
         if (LegacyPathData.consumeImported(level)) return refreshAllScopes(level);
-        return prepare(level, graph.getRootScopes(), List.of());
+        return prepare(level, graph.getRootScopes(), null, List.of());
     }
 
     public static CompletableFuture<Void> refreshAllScopes(ServerLevel level) {
@@ -85,15 +85,14 @@ public final class PathMaps {
         PathGraph graph = PathNetwork.TYPE.server(level);
         List<ScopeNetwork> scopes = new ArrayList<>();
         for (UUID scope : scopeIds) graph.getScope(scope).ifPresent(scopes::add);
-        return prepare(level, scopes, List.of());
+        return prepare(level, scopes, null, List.of());
     }
 
-    public static CompletableFuture<Void> prepareNodes(ServerLevel level, Collection<Long> nodes) {
-        return prepare(level, List.of(), nodes);
+    public static void preparePreview(ServerLevel level, BoundingBox bounds, List<Node.NodeData> added) {
+        prepare(level, List.of(), bounds, added);
     }
 
-    private static CompletableFuture<Void> prepare(
-            ServerLevel level, Collection<ScopeNetwork> scopes, Collection<Long> preview) {
+    private static CompletableFuture<Void> prepare(ServerLevel level, Collection<ScopeNetwork> scopes, BoundingBox previewBounds, List<Node.NodeData> added) {
         try {
             PersistentAreas areas = persistentAreas(level);
             if (!areas.admitted()) throw new IllegalArgumentException("Persistent map coverage exceeds budget");
@@ -104,13 +103,13 @@ public final class PathMaps {
                 requested.add(coverage(scope.bounds(), radius));
                 for (long node : scope.nodes()) chunks.add(PackedPosition.chunk(node));
             }
-            if (!preview.isEmpty()) {
-                requested.add(coverage(ScopeNetwork.fromPacked(preview), radius));
+            if (previewBounds != null) {
+                requested.add(coverage(previewBounds, radius));
                 long extra = MapCoverage.union(requested).stream().filter(region -> !areas.regions().contains(region)).count();
                 if (areas.regions().size() + extra > MapCoverage.MAX_REGIONS) {
                     throw new IllegalArgumentException("Preview exceeds the region inventory budget");
                 }
-                for (long node : preview) chunks.add(PackedPosition.chunk(node));
+                for (var node : added) chunks.add(PackedPosition.chunk(node.pos().asLong()));
             }
             MapDetail detail = new MapDetail();
             chunks.forEach((long chunk) -> detail.addSquare((int) chunk, (int) (chunk >> 32), radius));

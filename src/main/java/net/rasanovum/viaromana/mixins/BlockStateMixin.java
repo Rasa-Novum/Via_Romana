@@ -15,8 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class BlockStateMixin {
 
     @Inject(method = "getMapColor", at = @At("HEAD"), cancellable = true)
-    private void viaromana_getMapColor(
-            BlockGetter blockGetter, BlockPos blockPos, CallbackInfoReturnable<MapColor> cir) {
+    private void viaromana_getMapColor(BlockGetter blockGetter, BlockPos blockPos, CallbackInfoReturnable<MapColor> cir) {
         BlockState state = (BlockState) (Object) this;
         MapColor override = MapColorManager.getOverride(state.getBlock());
 

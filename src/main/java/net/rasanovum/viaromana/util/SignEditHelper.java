@@ -72,8 +72,7 @@ public class SignEditHelper {
                 link == null ? "gui.viaromana.place_near_node_tooltip" : "gui.viaromana.add_to_path_tooltip", link, false, link != null);
     }
 
-    private static Button button(Screen screen, int yOffset, String label, String tooltip,
-                                 LinkRequest link, boolean linked, boolean enabled) {
+    private static Button button(Screen screen, int yOffset, String label, String tooltip, LinkRequest link, boolean linked, boolean enabled) {
         Button button = Button.builder(Component.translatable(label), ignored -> {
             if (link == null) return;
             Minecraft minecraft = Minecraft.getInstance();

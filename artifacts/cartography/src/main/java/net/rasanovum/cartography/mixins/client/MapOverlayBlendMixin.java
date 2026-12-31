@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(value = GlStateManager.class, remap = false)
+@Mixin(GlStateManager.class)
 //?} else {
 /*import org.spongepowered.asm.mixin.Pseudo;
 

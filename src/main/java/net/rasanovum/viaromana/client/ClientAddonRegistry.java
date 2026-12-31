@@ -14,11 +14,11 @@ import net.rasanovum.viaromana.path.NodeType;
 import net.rasanovum.viaromana.travel.cost.TravelCostDestinationPresentationRenderer;
 
 public final class ClientAddonRegistry {
-    private static final KeyedRegistry<DestinationPresentationRenderer> DESTINATION_PRESENTATION_RENDERERS =
-            new KeyedRegistry<>("destination presentation renderer", DestinationPresentationRenderer::id);
+    private static final KeyedRegistry<DestinationPresentationRenderer> DESTINATION_PRESENTATION_RENDERERS = new KeyedRegistry<>(
+            "destination presentation renderer", DestinationPresentationRenderer::id);
     private static final Map<NodeType, Integer> NODE_COLORS = new LinkedHashMap<>();
-    private static final KeyedRegistry<DestinationPicker> DESTINATION_PICKERS =
-            new KeyedRegistry<>("destination picker", DestinationPicker::id);
+    private static final KeyedRegistry<DestinationPicker> DESTINATION_PICKERS = new KeyedRegistry<>("destination picker",
+            DestinationPicker::id);
     private static ChartingMode chartingMode;
     private static boolean initialized;
 
@@ -42,9 +42,7 @@ public final class ClientAddonRegistry {
         return DESTINATION_PRESENTATION_RENDERERS.get(id);
     }
 
-    public static void setChartingMode(ChartingMode mode) {
-        chartingMode = mode;
-    }
+    public static void setChartingMode(ChartingMode mode) { chartingMode = mode; }
 
     public static ChartingMode chartingMode() {
         return chartingMode;
@@ -60,6 +58,11 @@ public final class ClientAddonRegistry {
 
     public static void registerDestinationPicker(DestinationPicker picker) {
         DESTINATION_PICKERS.replace(picker);
+    }
+
+    public static boolean onlyTeleportMapPicker() {
+        var pickers = DESTINATION_PICKERS.values();
+        return pickers.size() == 1 && pickers.iterator().next() instanceof TeleportMapDestinationPicker;
     }
 
     public static boolean openDestinationPicker(DestinationPickerContext context) {

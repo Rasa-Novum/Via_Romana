@@ -32,8 +32,8 @@ public final class GroupRegistry {
     public static final int MAX_DEPTH = 8;
     public static final int MAX_GROUPS = 4096;
 
-    public static final Codec<GroupRegistry> CODEC =
-            RosettaAttachments.nbtCodec(GroupRegistry::new, GroupRegistry::toNbt, GroupRegistry::loadNbt);
+    public static final Codec<GroupRegistry> CODEC = RosettaAttachments.nbtCodec(GroupRegistry::new, GroupRegistry::toNbt,
+            GroupRegistry::loadNbt);
 
     public record DissolveResult(Group removed, List<Group> reparentedChildren) {}
 

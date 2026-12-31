@@ -7,8 +7,8 @@ import static org.lwjgl.opengl.GL33.*;
 final class ProceduralGpuSpike {
     static final int ORIGIN = -29_999_872;
     static final int EDGE = 262;
-    static final String[] NAMES = {"TerrainParams", "PlaneGrid", "ScopeBounds", "PlaneUnits", "AreaBounds",
-            "RevealParams", "WeatherParams", "CloudColorParams", "SunsetColorParams", "CameraParams", "SunParams"};
+    static final String[] NAMES = { "TerrainParams", "PlaneGrid", "ScopeBounds", "PlaneUnits", "AreaBounds",
+            "RevealParams", "WeatherParams", "CloudColorParams", "SunsetColorParams", "CameraParams", "SunParams" };
 
     static int texture(int w, int h, byte[] data) {
         int id = glGenTextures();
@@ -69,9 +69,12 @@ final class ProceduralGpuSpike {
             }
         }
         byte[] biome = new byte[256 * 128 * 4];
-        biome[4] = 41; biome[6] = 1;
-        biome[8] = 53; biome[10] = 2;
-        biome[12] = 49; biome[13] = 1;
+        biome[4] = 41;
+        biome[6] = 1;
+        biome[8] = 53;
+        biome[10] = 2;
+        biome[12] = 49;
+        biome[13] = 1;
         byte[] swatch = new byte[64 * 32 * 4];
         var random = new Random(1234);
         for (int z = 0; z < 32; z++) {
@@ -103,9 +106,9 @@ final class ProceduralGpuSpike {
         for (int i = 0; i < clouds.length; i += 4) clouds[i] = (byte) (160 + random.nextInt(96));
         byte[] sky = new byte[16 * 16 * 4];
         Arrays.fill(sky, (byte) 255);
-        return new int[]{texture(64, 64, nativeData), texture(256, 128, biome), texture(64, 32, swatch),
+        return new int[]{ texture(64, 64, nativeData), texture(256, 128, biome), texture(64, 32, swatch),
                 texture(EDGE, EDGE, world), texture(256, 1, palette), texture(128, 128, clouds),
-                texture(1, 1, new byte[4]), texture(16, 16, sky)};
+                texture(1, 1, new byte[4]), texture(16, 16, sky) };
     }
 
     static void uniforms(int shader, int[] images, int baked, int w, int h, float scale, boolean clouds) {
@@ -122,9 +125,9 @@ final class ProceduralGpuSpike {
         glUniform4f(glGetUniformLocation(shader, "SourceBounds"), (ORIGIN >> 3) - 8, (ORIGIN >> 3) - 8, 2, 0);
         glUniform2i(glGetUniformLocation(shader, "TileOrigin"), ORIGIN, ORIGIN);
         glUniform2f(glGetUniformLocation(shader, "AtlasSpan"), w / scale, h / scale);
-        float[] values = {1, 0, 13, 0, 0, 0, w, h, ORIGIN, ORIGIN, 256, 256, scale, clouds ? 0.9f : 0, 0, 0,
+        float[] values = { 1, 0, 13, 0, 0, 0, w, h, ORIGIN, ORIGIN, 256, 256, scale, clouds ? 0.9f : 0, 0, 0,
                 0, 0, 256, 256, 40, 0, 0, 0, 0.1f, 0, 13, 1, .95f, .96f, 1, 1, 0, 0, 0, 0,
-                ORIGIN + 128, ORIGIN + 128, 0, 0, 0.6f, 0.8f, 0.6f, 0.9f};
+                ORIGIN + 128, ORIGIN + 128, 0, 0, 0.6f, 0.8f, 0.6f, 0.9f };
         for (int i = 0; i < NAMES.length; i++) {
             glUniform4fv(glGetUniformLocation(shader, NAMES[i]), Arrays.copyOfRange(values, i * 4, i * 4 + 4));
         }
@@ -189,10 +192,10 @@ final class ProceduralGpuSpike {
             glUniform4f(glGetUniformLocation(bake, "TileParams"), ORIGIN, ORIGIN, 1, EDGE);
             System.out.printf(Locale.ROOT, "bake262 GPU median %.3f ms%n", measure(12));
             glDeleteFramebuffers(fbo);
-            for (float scale : new float[]{1, 1.37f, 4.25f, 7.5f}) {
+            for (float scale : new float[]{ 1, 1.37f, 4.25f, 7.5f }) {
                 int width = (int) (256 * scale);
                 int height = Math.min(width, 1080);
-                for (boolean clouds : new boolean[]{false, true}) {
+                for (boolean clouds : new boolean[]{ false, true }) {
                     glActiveTexture(GL_TEXTURE0 + 12);
                     int output = texture(width, height, null);
                     fbo = framebuffer(output, width, height);

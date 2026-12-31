@@ -22,9 +22,7 @@ public record Group(UUID id, @Nullable UUID parentId, String name, GroupEmblem e
     public static final String LINEAGE_SEPARATOR = " › ";
 
     public enum Governance {
-        OPEN("open"),
-        PROTECTED("protected"),
-        CLOSED("closed");
+        OPEN("open"), PROTECTED("protected"), CLOSED("closed");
 
         private final String key;
 
@@ -121,8 +119,10 @@ public record Group(UUID id, @Nullable UUID parentId, String name, GroupEmblem e
         public Draft territory(@Nullable GroupTerritory territory) { this.territory = territory; mask |= TERRITORY; return this; }
         public Draft color(@Nullable Integer color) { this.color = normalizeColor(color); mask |= COLOR; return this; }
 
-        @Nullable UUID id() { return id; }
-        @Nullable ExternalRef external() { return external; }
+        @Nullable
+        UUID id() { return id; }
+        @Nullable
+        ExternalRef external() { return external; }
         private boolean has(int bit) { return (mask & bit) != 0; }
 
         Group build(UUID resolvedId, boolean forceParent, @Nullable UUID forcedParent) {

@@ -43,8 +43,7 @@ public final class ClientEmblemManager {
     public static synchronized void initialize() {
         if (initialized) return;
         initialized = true;
-        GroupEmblemClientApi.register(GroupEmblem.TYPE_DEFAULT, emblem ->
-                ResolvedTexture.square(GroupEmblemClientApi.DEFAULT_TEXTURE, 16));
+        GroupEmblemClientApi.register(GroupEmblem.TYPE_DEFAULT, emblem -> ResolvedTexture.square(GroupEmblemClientApi.DEFAULT_TEXTURE, 16));
         GroupEmblemClientApi.register(GroupEmblem.TYPE_ICON, ClientEmblemManager::resolveIcon);
         GroupEmblemClientApi.register(GroupEmblem.TYPE_BANNER, ClientEmblemManager::resolveBanner);
     }
@@ -109,7 +108,8 @@ public final class ClientEmblemManager {
         for (int y = 0; y < CANVAS_HEIGHT; y++) {
             for (int x = 0; x < CANVAS_WIDTH; x++) {
                 boolean border = x == 0 || x == CANVAS_WIDTH - 1 || y == 0 || y == CANVAS_HEIGHT - 1;
-                int pixel = border ? frameNative
+                int pixel = border
+                        ? frameNative
                         : SyncedPngTextures.nativeColor(pixels[(y - 1) * BANNER_WIDTH + x - 1], 255);
                 ClientCompat.nativeImageSetPixel(image, x, y, pixel);
             }
@@ -122,8 +122,7 @@ public final class ClientEmblemManager {
                 : null;
     }
 
-    private static void compositePattern(
-            ResourceManager resources, ResourceLocation textureLocation, int tintRgb, int[] targetPixels) {
+    private static void compositePattern(ResourceManager resources, ResourceLocation textureLocation, int tintRgb, int[] targetPixels) {
         try (InputStream stream = ResourceCompat.open(resources, textureLocation);
                 NativeImage pattern = NativeImage.read(stream)) {
             int texW = pattern.getWidth();

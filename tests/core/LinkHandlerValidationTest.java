@@ -9,7 +9,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.rasanovum.viaromana.ViaRomanaPermissions;
+import net.rasanovum.viaromana.api.charting.ChartingApi;
 import net.rasanovum.viaromana.api.graph.DestinationEvents;
+import net.rasanovum.viaromana.map.PathMapBounds;
+import net.rasanovum.viaromana.path.PathMaps;
 import net.rasanovum.viaromana.client.data.ClientGraphContext;
 import net.rasanovum.viaromana.core.LinkHandler;
 import net.rasanovum.viaromana.network.ServerRequestValidator;
@@ -34,6 +37,7 @@ public final class LinkHandlerValidationTest {
         temporaryLinkIsAvailableOnClientWhenPersistentGraphHasNoLink();
         serverLookupDoesNotAccessClientState();
         chartQualityMustUseTheNormalizedRange();
+        incrementalCharting();
         serverAssignsPrivateOwner();
         occupiedDestinationRejectsAnotherSign();
         onlyExistingLongLinksCanBeEdited();
@@ -76,45 +80,73 @@ public final class LinkHandlerValidationTest {
         }
     }
 
+    private static void incrementalCharting() {
+        ServerRequestValidator.clearServer();
+        PathMaps.batches.clear();
+        var level = new ServerLevel();
+        var player = new ServerPlayer(level);
+        for (int i = 1; i <= 20; i++) {
+            if (i == 6) level.gameTime += 20;
+            if (i == 11) {
+                level.gameTime += 20;
+                PathMapBounds.chunks = 8193;
+            }
+            if (i == 16) PathMapBounds.chunks = 1;
+            new ChartVisitC2S(i == 1 ? ChartVisitC2S.Kind.START : ChartVisitC2S.Kind.SAMPLE,
+                    new BlockPos(i * 4, 64, 0), SIGN).handle(level, player);
+            if (i == 5) assert ChartingApi.observed.size() == 2 : "cooldown ignored";
+            if (i == 15) assert ChartingApi.observed.size() == 10 : "oversized area prepared";
+        }
+        assert PathMaps.batches.equals(List.of(2, 8, 10)) : "deferred visits skipped or repeated";
+        assert ChartingApi.observed.size() == 20;
+        assert ChartingApi.observed.stream().allMatch(n -> n.type() == NodeType.CHARTING_PREVIEW && n.quality() == 1f);
+        new ChartVisitC2S(ChartVisitC2S.Kind.SAMPLE, new BlockPos(999, 64, 0), SIGN).handle(level, player);
+        assert ServerRequestValidator.verifiedSamples(player).size() == 20 : "accepted oversized segment";
+        level.gameTime += 20;
+        new ChartVisitC2S(ChartVisitC2S.Kind.START, new BlockPos(0, 64, 0), SIGN).handle(level, player);
+        new ChartVisitC2S(ChartVisitC2S.Kind.SAMPLE, new BlockPos(4, 64, 0), SIGN).handle(level, player);
+        assert PathMaps.batches.equals(List.of(2, 8, 10, 2)) : "restart retained preview cursor";
+        ServerRequestValidator.clearServer();
+    }
+
     private static void chartQualityMustUseTheNormalizedRange() {
         ServerPlayer player = new ServerPlayer(new ServerLevel());
         List<NodeData> valid = List.of(
                 new NodeData(new BlockPos(0, 64, 0), 0.0F, NodeType.TELEPORT),
                 new NodeData(new BlockPos(4, 64, 0), 1.0F, NodeType.TELEPORT));
-        assert ServerRequestValidator.chartNodesRejectionReason(player, valid, false) != null : "no visits";
+        assert ServerRequestValidator.chartNodesRejectionReason(player, valid) != null : "no visits";
         ServerLevel level = player.level();
         level.loaded = false;
         new ChartVisitC2S(ChartVisitC2S.Kind.START, valid.get(0).pos(), SIGN).handle(level, player);
         level.loaded = true;
         new ChartVisitC2S(ChartVisitC2S.Kind.SAMPLE, valid.get(1).pos(), SIGN).handle(level, player);
-        assert ServerRequestValidator.chartNodesRejectionReason(player, valid, false) != null : "unloaded start";
+        assert ServerRequestValidator.chartNodesRejectionReason(player, valid) != null : "unloaded start";
         new ChartVisitC2S(ChartVisitC2S.Kind.START, valid.get(0).pos(), SIGN).handle(level, player);
         new ChartVisitC2S(ChartVisitC2S.Kind.SAMPLE, valid.get(1).pos(), SIGN).handle(level, player);
-        assert ServerRequestValidator.chartNodesRejectionReason(player, valid, false) == null;
+        assert ServerRequestValidator.chartNodesRejectionReason(player, valid) == null;
         level.loaded = false;
-        assert ServerRequestValidator.chartNodesRejectionReason(player, valid, false) == null : "verified visit lost";
+        assert ServerRequestValidator.chartNodesRejectionReason(player, valid) == null : "verified visit lost";
         level.loaded = true;
         var forged = List.of(new NodeData(new BlockPos(20, 64, 0), 1, NodeType.TELEPORT), valid.get(1));
-        assert ServerRequestValidator.chartNodesRejectionReason(player, forged, false) != null : "forged sample";
+        assert ServerRequestValidator.chartNodesRejectionReason(player, forged) != null : "forged sample";
         assert ServerRequestValidator.verifiedSamples(player).get(0).quality() == 1.0F : "trusted client quality";
         var charting = net.rasanovum.viaromana.ViaRomanaPermissions.CHARTING;
         charting.override(player, false);
-        assert ServerRequestValidator.chartNodesRejectionReason(player, valid, false).contains(charting.id());
-        assert ServerRequestValidator.chartNodesRejectionReason(player, valid, true).contains(charting.id());
+        assert ServerRequestValidator.chartNodesRejectionReason(player, valid).contains(charting.id());
         charting.override(player, true);
 
         List<NodeData> invalid = List.of(
                 new NodeData(new BlockPos(0, 64, 0), 1.001F, NodeType.TELEPORT),
                 new NodeData(new BlockPos(4, 64, 0), 1.0F, NodeType.TELEPORT));
-        assert ServerRequestValidator.chartNodesRejectionReason(player, invalid, false)
+        assert ServerRequestValidator.chartNodesRejectionReason(player, invalid)
                 .contains("invalid quality");
         level.gameTime += 1200;
         new ChartVisitC2S(ChartVisitC2S.Kind.SAMPLE, valid.get(0).pos(), SIGN).handle(level, player);
         var doubledBack = List.of(valid.get(0), valid.get(1), valid.get(0));
-        assert ServerRequestValidator.chartNodesRejectionReason(player, doubledBack, false) == null
+        assert ServerRequestValidator.chartNodesRejectionReason(player, doubledBack) == null
                 : "backtracking after a pause must preserve visit order";
         new ChartVisitC2S(ChartVisitC2S.Kind.CANCEL, SIGN, SIGN).handle(level, player);
-        assert ServerRequestValidator.chartNodesRejectionReason(player, doubledBack, false) != null : "canceled visits";
+        assert ServerRequestValidator.chartNodesRejectionReason(player, doubledBack) != null : "canceled visits";
         assert ServerRequestValidator.allowDestinationRequest(player);
         assert !ServerRequestValidator.allowDestinationRequest(player);
         assert ServerRequestValidator.allowGroupMutation(player) : "independent cooldowns";
@@ -158,7 +190,8 @@ public final class LinkHandlerValidationTest {
                 new DestinationSettings(DestinationLinkType.PRIVATE, "  Home  ", DestinationIcon.SIGNPOST, null, null));
         ViaRomanaPermissions.LINK.override(player, false);
         assert !LinkHandler.linkSignToNode(level, player, request) : "link denial must block mutation";
-        assert LinkHandler.prepareLink(level, player, level.graph, request, Set.of(PERSISTENT_NODE.asLong())) == null : "staged link must also respect link denial";
+        assert LinkHandler.prepareLink(level, player, level.graph, request, Set.of(PERSISTENT_NODE.asLong())) == null
+                : "staged link must also respect link denial";
         assert stored[0] == null;
         ViaRomanaPermissions.LINK.override(player, true);
         assert LinkHandler.linkSignToNode(level, player, request);
@@ -238,13 +271,14 @@ public final class LinkHandlerValidationTest {
         ServerLevel level = new ServerLevel();
         ServerPlayer player = new ServerPlayer(level);
         DestinationMetadata initial = new DestinationMetadata(SIGN.asLong(), null, link(PERSISTENT_NODE, "Home").settings());
-        DestinationMetadata[] stored = {initial};
-        boolean[] editable = {false};
+        DestinationMetadata[] stored = { initial };
+        boolean[] editable = { false };
         level.graph = new PathGraph() {
             @Override
             public Optional<Node> getNodeBySignPos(BlockPos signPos) {
                 return stored[0] != null && stored[0].signPos() == signPos.asLong()
-                        ? Optional.of(new Node(PERSISTENT_NODE)) : Optional.empty();
+                        ? Optional.of(new Node(PERSISTENT_NODE))
+                        : Optional.empty();
             }
 
             @Override

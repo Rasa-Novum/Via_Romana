@@ -113,9 +113,7 @@ public final class MapSurface implements AutoCloseable {
         return alpha;
     }
 
-    public boolean isReady() {
-        return (camera != null || config.camera() instanceof MapViewportConfig.Camera.World) && renderer.isReady();
-    }
+    public boolean isReady() { return (camera != null || config.camera() instanceof MapViewportConfig.Camera.World) && renderer.isReady(); }
 
     public boolean contains(double screenX, double screenY) {
         return screenX >= x && screenX < x + width && screenY >= y && screenY < y + height;
@@ -129,34 +127,16 @@ public final class MapSurface implements AutoCloseable {
         overlays.add(Objects.requireNonNull(overlay, "overlay"));
     }
 
-    public MapViewport render(
-            GuiGraphics graphics, MapScene scene, MapViewportConfig frameConfig, float progress, float targetAlpha) {
+    public MapViewport render(GuiGraphics graphics, MapScene scene, MapViewportConfig frameConfig, float progress, float targetAlpha) {
         return render(graphics, scene, frameConfig, progress, targetAlpha, -1, -1, 0.0f, null);
     }
 
-    public MapViewport render(
-            GuiGraphics graphics,
-            MapScene scene,
-            MapViewportConfig frameConfig,
-            float progress,
-            float targetAlpha,
-            int mouseX,
-            int mouseY,
-            float deltaSeconds) {
+    public MapViewport render(GuiGraphics graphics, MapScene scene, MapViewportConfig frameConfig, float progress, float targetAlpha, int mouseX, int mouseY, float deltaSeconds) {
         return render(graphics, scene, frameConfig, progress, targetAlpha, mouseX, mouseY, deltaSeconds, null);
     }
 
     /** The callback runs only when the scene is ready to draw. */
-    public MapViewport render(
-            GuiGraphics graphics,
-            MapScene scene,
-            MapViewportConfig frameConfig,
-            float progress,
-            float targetAlpha,
-            int mouseX,
-            int mouseY,
-            float deltaSeconds,
-            Runnable beforeDraw) {
+    public MapViewport render(GuiGraphics graphics, MapScene scene, MapViewportConfig frameConfig, float progress, float targetAlpha, int mouseX, int mouseY, float deltaSeconds, Runnable beforeDraw) {
         if (renderer.isClosed()) {
             if (this != screen) return null;
             renderer = new MapRenderer(style);
@@ -187,8 +167,7 @@ public final class MapSurface implements AutoCloseable {
         return drawFrame(graphics, clampedTarget > 0.0f ? null : scene, progress, mouseX, mouseY, deltaSeconds);
     }
 
-    private MapViewport drawFrame(GuiGraphics graphics, MapScene unpreparedScene, float progress,
-                                  int mouseX, int mouseY, float deltaSeconds) {
+    private MapViewport drawFrame(GuiGraphics graphics, MapScene unpreparedScene, float progress, int mouseX, int mouseY, float deltaSeconds) {
         stepCamera();
         MapViewportConfig drawConfig = config.withOpacity(alpha);
         MapViewport frame = renderer.renderFrame(graphics, unpreparedScene, viewState(), x, y, width, height, progress, drawConfig,
@@ -319,7 +298,11 @@ public final class MapSurface implements AutoCloseable {
     }
 
     private MapCoordinateSystem fittedCamera(BlockPos min, BlockPos max) {
-        return camera.zoomToFit(min, max, contentWidth(), contentHeight(), config.margin(), config.coverViewport());
+        MapViewport view = viewport();
+        int w = contentWidth();
+        int h = contentHeight();
+        return camera.zoomToFit(min, max, w, h, config.margin(), config.coverViewport(),
+                view == null ? w : view.clipWidth(), view == null ? h : view.clipHeight());
     }
 
     private MapCoordinateSystem zoomAt(MapCoordinateSystem source, double screenX, double screenY, float zoom) {
@@ -350,9 +333,7 @@ public final class MapSurface implements AutoCloseable {
         }
     }
 
-    private boolean isCameraEaseLocked() {
-        return cameraEaseLocked && cameraEase != null;
-    }
+    private boolean isCameraEaseLocked() { return cameraEaseLocked && cameraEase != null; }
 
     private void easeTo(MapCoordinateSystem target) {
         MapCoordinateSystem start = clamp(camera);

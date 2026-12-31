@@ -16,8 +16,11 @@ import org.jetbrains.annotations.Nullable;
 
 public record GroupSyncS2C(
         ResourceKey<Level> dimension, Mode mode, @Nullable UUID deletedId, List<Group> groups)
-        implements RosettaPacket {
-    public enum Mode { SNAPSHOT, UPSERT, DELETE }
+        implements
+            RosettaPacket {
+    public enum Mode {
+        SNAPSHOT, UPSERT, DELETE
+    }
 
     public GroupSyncS2C(FriendlyByteBuf buf) {
         this(

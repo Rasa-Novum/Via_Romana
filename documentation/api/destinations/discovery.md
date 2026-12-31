@@ -2,27 +2,27 @@
 
 [DestinationApi](../../../src/main/java/net/rasanovum/viaromana/api/travel/DestinationApi.java) exposes server-side filters and selection policies. [API index](../../api-and-addons.md)
 
+Ordinary signs use the synced client graph. The server handles direct warps, remote requests and signs opened before sync. Registering a custom filter, selection policy, presentation provider or executor also moves discovery to the server.
+
 ## Eligibility
 
-`TravelService` starts from a reachable linked sign or, with remote access enabled and a charting map in hand, the nearest node in range. A target must be another node in the same physical component with a valid route, a teleportable node type and an accessible target link.
+Start at a reachable linked sign. Remote access uses the nearest node in range and requires a charting map in hand. Targets must be distinct, reachable, teleportable and accessible within the same physical network.
 
-`DestinationContext` supplies `player()`, `level()`, `graph()`, `sourceNode()`, `destinationNode()`, `network()` and `route()`. Listings share a shortest-path search. Reading `route().distance()` avoids reconstructing the node list. A travel request resolves its own path.
+The server rechecks every selection and removes stale sign links in loaded chunks. `DestinationContext` exposes the player, level, graph, source and target nodes, network, sign `metadata()` and [route()](../travel/README.md#requests-and-routes). Listings share one shortest-path search.
 
 ## Filters
 
-Register a side-effect-free `DestinationFilter` during common initialization. For example, require an addon-owned visit record.
+Register side-effect-free filters during common setup.
 
 ```java
 TravelRegistry.registerDestinationFilter(context ->
         hasVisited(context.player(), context.destinationNode()));
 ```
 
-Implement `hasVisited` in the addon. Returning false hides the option and denies direct requests. Filters can run again at departure and after an encounter. Reserve resources through [travel rules](../travel/README.md#travel-rules).
+Returning false hides the target and denies direct requests. Filters can repeat at departure and after encounters. Reserve resources in [travel rules](../travel/README.md#travel-rules).
 
 ## Selection policies
 
-`TravelRegistry.registerDestinationSelectionPolicy(policy)` adds a shortcut before the picker opens. `selectDestination(DestinationRequestContext)` receives the player, level, graph, nullable source sign, source node, network and eligible `destinations()`.
+`TravelRegistry.registerDestinationSelectionPolicy(policy)` adds a shortcut before the [picker](presentation.md#pickers). When travel is enabled, `selectDestination(context)` runs in registration order. For an entry in `context.destinations()`, return `Optional.of(entry.destinationNode())` to select it or `Optional.empty()` to defer.
 
-When travel is allowed, policies run in registration order. Return `Optional.empty()` to defer. The first selected `Node` triggers a fresh travel check. The built-in `DirectTargetSelectionPolicy` selects a configured target only if it appears in the eligible list.
-
-Otherwise the server sends [destination options](presentation.md) to the client.
+The first selection triggers a fresh travel check. `DirectTargetSelectionPolicy` selects an eligible configured target.

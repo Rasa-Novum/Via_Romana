@@ -2,11 +2,11 @@
 
 A level-scoped graph with typed records, routes and optional client replication. Via Romana bundles the matching target and Rosetta.
 
-`net.rasanovum.nexus:nexus-<target>:0.1.0` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishNexusMavenArtifacts` / `:nexus:<target>:publishToMavenLocal`
+`net.rasanovum.nexus:nexus-<target>:0.1.1` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishNexusMavenArtifacts` / `:nexus:<target>:publishToMavenLocal`
 
 ## Register a graph
 
-Register on both sides during common initialization. Extend `NetworkNode` with immutable sample data. `detached()` must return a fresh copy without edges. Supply a `BufferCodec<List<Waypoint>>` for the samples. The graph serializes connections and records separately.
+Register on both sides during common setup. A `Waypoint` extends `NetworkNode` with immutable sample data. `detached()` returns a fresh copy without edges. Supply a `BufferCodec<List<Waypoint>>` for samples. Nexus handles edges and records.
 
 ```java
 NetworkDefinition<Waypoint> definition = new NetworkDefinition<>(
@@ -26,11 +26,10 @@ MinecraftNetwork<Waypoint, NetworkGraph<Waypoint>> paths = new MinecraftNetwork<
         () -> new NetworkGraph<>(definition), waypointCodec);
 ```
 
-The three record flags select persistence, replication and value palettes. Keep IDs and codecs stable. Index keys must be immutable, and extractors must be pure. Null keys contribute no membership. `NetworkCodec` skips unknown record columns and discards their payloads.
+Record flags control persistence, replication and value palettes, in order. Keep IDs and codecs stable. Unknown columns are discarded. Index extractors must be pure and return immutable keys. Null skips indexing.
 
-- `BufferCodec.nbt(toNbt, fromNbt)` requires a non-null compound. The disk variant uses Rosetta `NbtStreams`. Use `BufferCodec.UUID` for owner records.
-- `BufferCodec.palettedList` writes repeated values once, then an index and the remaining fields for each item. The palette codec resolves unknown keys.
-- `encode` and `decode` own their buffers. `decode` rejects trailing bytes. `write` and `read` leave the caller's buffer open.
+- `BufferCodec.nbt` requires non-null compounds. `BufferCodec.UUID` handles owners. `palettedList` stores repeated values once.
+- `encode` and `decode` own their buffers. `decode` rejects trailing bytes. `write` and `read` borrow the caller's buffer.
 
 ## Mutations and routes
 
@@ -41,21 +40,21 @@ graph.setRecord(position.asLong(), signs, record);
 var members = graph.records().indexed(signs, districtIndex, districtId);
 ```
 
-Use `setRecords(type, replacements)` for one validated batch. A null value removes a record. Writes update indexes, persistence and replication automatically. Merges and splits can change component IDs, so invalidate derived views using `GraphChange`.
+`setRecords(type, replacements)` validates a batch. Null removes a record. Writes update indexes, persistence and replicas. Splits and merges can change component IDs. Use `GraphChange` to invalidate views or `ComponentStates` to track transient state.
 
-- `findPath` uses Euclidean A* by default. Supply `EdgeCost` for directed or weighted routes. A custom heuristic must be admissible.
-- `shortestPaths` shares `costTo` and `pathTo` results until the graph changes. `reconstructComponents` requires symmetric adjacency.
-- `ComponentStates` tracks transient state across component changes without saving or syncing it. `MinecraftNetwork.serverOnly` disables replication for a persistent graph.
+- `findPath` defaults to Euclidean A*. Supply `EdgeCost` for weighted or directed routes. Custom heuristics must be admissible.
+- `shortestPaths` provides `costTo` and `pathTo` for every reachable node until the next edit. `reconstructComponents` requires symmetric adjacency.
+- `graph.adjacency(component)` returns caller-owned arrays. For node `i`, read `neighbors()` from `offsets()[i]` (inclusive) to `offsets()[i + 1]` (exclusive). Entries index `component.nodes()`. Capture both on the owning thread. Edits can reorder indices, so store packed positions for long-lived references.
 
 ## Replication and edits
 
-Access `paths.get(level)` on the owning game thread. Only detached snapshots with immutable values can cross to workers.
+Call `paths.get(level)` on the owning game thread. Workers can call `detached()`, support predicates and index extractors. Keep them independent of world state. `MinecraftNetwork.serverOnly` disables replication.
 
-1. `paths.client()` returns immediately. Use `paths.whenReady()` on the client thread to wait for the first complete snapshot and its listeners. An empty graph counts as ready.
-2. A level change cancels pending waits and starts a new session. The replica ignores old packets, including on return to the same dimension. Recheck node existence after waiting.
-3. Use `paths.onClientChange(...)` and `paths.revision()` to invalidate caches. A multipart batch stays private until every part validates.
+- `paths.client()` returns immediately. `paths.whenReady()` waits for the first complete snapshot and its listeners, even on empty graphs.
+- `paths.deferUntilPublished(action)` queues input behind pending updates. Run it inline if the method returns false.
+- `onClientChange` and `revision()` track published changes. Multipart updates publish atomically. Failure requires a fresh snapshot. Level changes cancel waits and invalidate old packets. Recheck nodes after waiting.
 
-Register a `NetworkEdits.Action<T>` with a codec and a server handler that checks permissions and world state. `NetworkEdits.fits(action, dimension, request)` checks the 28 KiB limit including framing. Pass the UUID from `submit` to `EditSession.submitted`. Only the matching acknowledgement may clear the proposal, after authoritative updates arrive.
+Register a `NetworkEdits.Action<T>` with a codec and a server handler that checks permissions and world state. `NetworkEdits.fits(action, dimension, request)` checks the 28 KiB limit including framing. Pass the `submit` UUID to `EditSession.submitted`. Only the matching acknowledgement clears the proposal after publication.
 
 ## Effects and walking
 

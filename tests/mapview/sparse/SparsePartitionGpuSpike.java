@@ -58,99 +58,101 @@ final class SparsePartitionGpuSpike {
     }
 
     static int[] upload(TerrainTextureSpike.Tile data) {
-        return new int[]{ProceduralGpuSpike.texture(256, 256, data.biome()),
+        return new int[]{ ProceduralGpuSpike.texture(256, 256, data.biome()),
                 ProceduralGpuSpike.texture(256, 256, data.resolved()),
-                ProceduralGpuSpike.texture(256, 256, data.fields())};
+                ProceduralGpuSpike.texture(256, 256, data.fields()) };
     }
 
     static void slice(int program, int[] data, float[] rect, float[] uv) {
-        for (int i = 0; i < 3; i++) ProceduralGpuSpike.bind(program,i,
-                new String[]{"Approx","Resolved","Fields"}[i],data[i]);
-        glUniform4fv(glGetUniformLocation(program,"Rect"),rect);
-        glUniform4fv(glGetUniformLocation(program,"UV"),uv);
-        glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+        for (int i = 0; i < 3; i++)
+            ProceduralGpuSpike.bind(program, i,
+                    new String[]{ "Approx", "Resolved", "Fields" }[i], data[i]);
+        glUniform4fv(glGetUniformLocation(program, "Rect"), rect);
+        glUniform4fv(glGetUniformLocation(program, "UV"), uv);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
 
     static void frame(int p, int[] coarse, int[] fine, boolean refined, float reveal, int probe) {
-        glClearColor(0,0,0,0);
+        glClearColor(0, 0, 0, 0);
         glClear(GL_COLOR_BUFFER_BIT);
         glUseProgram(p);
-        glUniform1f(glGetUniformLocation(p,"Reveal"),reveal);
-        glUniform1i(glGetUniformLocation(p,"Probe"),probe);
+        glUniform1f(glGetUniformLocation(p, "Reveal"), reveal);
+        glUniform1i(glGetUniformLocation(p, "Probe"), probe);
         if (!refined) {
-            slice(p,coarse,new float[]{0,0,1,1},new float[]{0,0,1,1});
+            slice(p, coarse, new float[]{ 0, 0, 1, 1 }, new float[]{ 0, 0, 1, 1 });
             return;
         }
-        for (int q=0;q<4;q++) {
-            float x=(q&1)*.5f,z=(q>>>1)*.5f;
-            float[] rect={x,z,x+.5f,z+.5f};
-            slice(p,q==0?fine:coarse,rect,q==0?new float[]{0,0,1,1}:rect);
+        for (int q = 0; q < 4; q++) {
+            float x = (q & 1) * .5f, z = (q >>> 1) * .5f;
+            float[] rect = { x, z, x + .5f, z + .5f };
+            slice(p, q == 0 ? fine : coarse, rect, q == 0 ? new float[]{ 0, 0, 1, 1 } : rect);
         }
     }
 
-    static int byteAt(byte[] pixels,int x,int z,int channel) { return pixels[(z*512+x)*4+channel]&255; }
+    static int byteAt(byte[] pixels, int x, int z, int channel) { return pixels[(z * 512 + x) * 4 + channel] & 255; }
 
     public static void main(String[] args) {
-        var tree = new TerrainPyramid.Pyramid(9,26);
-        var black = TerrainPyramid.Sum.sample(new TerrainPyramid.Sample(0,false,0),512*512,false);
-        var observed = TerrainPyramid.Sum.sample(new TerrainPyramid.Sample(0x0044dd,true,15),512*512,true);
+        var tree = new TerrainPyramid.Pyramid(9, 26);
+        var black = TerrainPyramid.Sum.sample(new TerrainPyramid.Sample(0, false, 0), 512 * 512, false);
+        var observed = TerrainPyramid.Sum.sample(new TerrainPyramid.Sample(0x0044dd, true, 15), 512 * 512, true);
         // Dense lands at this floor, including completely black known color and partial observation.
-        var ordinary = new TerrainPyramid.Cell(black,observed);
-        var fallback = new TerrainPyramid.Cell(black,black);
-        for (int z=0;z<512;z++) {
-            for (int x=0;x<512;x++) {
-                var cell = x<256&&z<256?ordinary:fallback;
-                tree.set(new TerrainPyramid.Key(x,z,9),cell);
+        var ordinary = new TerrainPyramid.Cell(black, observed);
+        var fallback = new TerrainPyramid.Cell(black, black);
+        for (int z = 0; z < 512; z++) {
+            for (int x = 0; x < 512; x++) {
+                var cell = x < 256 && z < 256 ? ordinary : fallback;
+                tree.set(new TerrainPyramid.Key(x, z, 9), cell);
             }
         }
         // Explicit unknown hole on the coarse grid; it is not a black pixel.
-        for (int z=400;z<404;z++) for(int x=400;x<404;x++) {
-            tree.set(new TerrainPyramid.Key(x,z,9),TerrainPyramid.Cell.EMPTY);
+        for (int z = 400; z < 404; z++) for (int x = 400; x < 404; x++) {
+            tree.set(new TerrainPyramid.Key(x, z, 9), TerrainPyramid.Cell.EMPTY);
         }
-        var coarseTile = TerrainTextureSpike.tile(tree,0,0,10);
-        var fineTile = TerrainTextureSpike.tile(tree,0,0,9);
-        if(!glfwInit()) throw new AssertionError("GLFW");
-        glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
-        glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
-        long window=glfwCreateWindow(32,32,"Sparse partition",0,0);
-        if(window==0)throw new AssertionError("GL context");
+        var coarseTile = TerrainTextureSpike.tile(tree, 0, 0, 10);
+        var fineTile = TerrainTextureSpike.tile(tree, 0, 0, 9);
+        if (!glfwInit()) throw new AssertionError("GLFW");
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        long window = glfwCreateWindow(32, 32, "Sparse partition", 0, 0);
+        if (window == 0) throw new AssertionError("GL context");
         glfwMakeContextCurrent(window);
         org.lwjgl.opengl.GL.createCapabilities();
         try {
             glBindVertexArray(glGenVertexArrays());
-            int p=program(), output=ProceduralGpuSpike.texture(512,512,null);
-            int fbo=ProceduralGpuSpike.framebuffer(output,512,512);
-            int[] coarse=upload(coarseTile), fine=upload(fineTile);
-            byte[] waterBytes=new byte[16*16*4];
-            for(int z=0;z<16;z++) for(int x=0;x<16;x++) waterBytes[(z*16+x)*4]=(byte)(x*17);
-            int water=ProceduralGpuSpike.texture(16,16,waterBytes);
+            int p = program(), output = ProceduralGpuSpike.texture(512, 512, null);
+            int fbo = ProceduralGpuSpike.framebuffer(output, 512, 512);
+            int[] coarse = upload(coarseTile), fine = upload(fineTile);
+            byte[] waterBytes = new byte[16 * 16 * 4];
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) waterBytes[(z * 16 + x) * 4] = (byte) (x * 17);
+            int water = ProceduralGpuSpike.texture(16, 16, waterBytes);
             glUseProgram(p);
-            ProceduralGpuSpike.bind(p,3,"Water",water);
+            ProceduralGpuSpike.bind(p, 3, "Water", water);
             glEnable(GL_BLEND);
-            glBlendFunc(GL_ONE,GL_ONE);
+            glBlendFunc(GL_ONE, GL_ONE);
             glDisable(GL_DITHER);
-            frame(p,coarse,fine,false,1,0);
-            byte[] before=ProceduralGpuSpike.read(512,512);
-            frame(p,coarse,fine,true,1,0);
-            byte[] after=ProceduralGpuSpike.read(512,512);
-            if(!Arrays.equals(before,after))throw new AssertionError("Clipped refinement changed uniform terrain");
-            for(int z=0;z<512;z++) for(int x=0;x<512;x++) {
-                boolean unknown=x>=400&&x<404&&z>=400&&z<404;
-                int alpha=byteAt(after,x,z,3);
-                if(alpha!=(unknown?0:64))throw new AssertionError("Coverage overlap/gap "+x+","+z+" "+alpha);
+            frame(p, coarse, fine, false, 1, 0);
+            byte[] before = ProceduralGpuSpike.read(512, 512);
+            frame(p, coarse, fine, true, 1, 0);
+            byte[] after = ProceduralGpuSpike.read(512, 512);
+            if (!Arrays.equals(before, after)) throw new AssertionError("Clipped refinement changed uniform terrain");
+            for (int z = 0; z < 512; z++) for (int x = 0; x < 512; x++) {
+                boolean unknown = x >= 400 && x < 404 && z >= 400 && z < 404;
+                int alpha = byteAt(after, x, z, 3);
+                if (alpha != (unknown ? 0 : 64)) throw new AssertionError("Coverage overlap/gap " + x + "," + z + " " + alpha);
             }
-            frame(p,coarse,fine,true,0,0);
-            byte[] scoped=ProceduralGpuSpike.read(512,512);
-            if(byteAt(scoped,64,64,2)!=0||byteAt(scoped,64,64,3)!=64)throw new AssertionError("Black approximate reveal");
-            frame(p,coarse,fine,false,1,1);
-            before=ProceduralGpuSpike.read(512,512);
-            frame(p,coarse,fine,true,1,1);
-            after=ProceduralGpuSpike.read(512,512);
-            if(!Arrays.equals(before,after))throw new AssertionError("Water/light changed with LOD");
-            if(byteAt(after,64,64,1)!=255||byteAt(after,300,64,1)!=0)throw new AssertionError("Coarse block light");
-            System.out.println("Real GPU partition: disjoint parent/child, black coverage, scoped reveal, constant world water, coarse light passed.");
+            frame(p, coarse, fine, true, 0, 0);
+            byte[] scoped = ProceduralGpuSpike.read(512, 512);
+            if (byteAt(scoped, 64, 64, 2) != 0 || byteAt(scoped, 64, 64, 3) != 64) throw new AssertionError("Black approximate reveal");
+            frame(p, coarse, fine, false, 1, 1);
+            before = ProceduralGpuSpike.read(512, 512);
+            frame(p, coarse, fine, true, 1, 1);
+            after = ProceduralGpuSpike.read(512, 512);
+            if (!Arrays.equals(before, after)) throw new AssertionError("Water/light changed with LOD");
+            if (byteAt(after, 64, 64, 1) != 255 || byteAt(after, 300, 64, 1) != 0) throw new AssertionError("Coarse block light");
+            System.out.println(
+                    "Real GPU partition: disjoint parent/child, black coverage, scoped reveal, constant world water, coarse light passed.");
             glDeleteFramebuffers(fbo);
         } finally {
             glfwDestroyWindow(window);

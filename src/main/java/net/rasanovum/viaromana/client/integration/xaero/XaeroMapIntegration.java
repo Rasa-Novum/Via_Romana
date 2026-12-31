@@ -38,6 +38,11 @@ public final class XaeroMapIntegration extends BakedExternalMapIntegration {
     }
 
     @Override
+    protected void updateDestinations(UUID scopeId, List<ExternalMapOverlayData.DestinationOverlay> destinations) {
+        displayedScopes.put(scopeId, destinations);
+    }
+
+    @Override
     protected void apply(List<ExternalMapOverlayBaker.Update> updates) {
         for (ExternalMapOverlayBaker.Update bakedNetwork : updates) {
             UUID scopeId = bakedNetwork.network().id();
@@ -52,7 +57,6 @@ public final class XaeroMapIntegration extends BakedExternalMapIntegration {
                     ViaRomana.LOGGER.warn("Failed to register Xaero path tile", exception);
                 }
             }
-            displayedScopes.put(scopeId, bakedNetwork.network().destinations());
         }
     }
 
@@ -84,5 +88,5 @@ public final class XaeroMapIntegration extends BakedExternalMapIntegration {
     }
 
     record PathTileOverlay(UUID scopeId, ExternalMapPathTiles.PathTile tile,
-                           ExternalMapPathTiles.PathBounds bounds, ResourceLocation texture) {}
+            ExternalMapPathTiles.PathBounds bounds, ResourceLocation texture) {}
 }

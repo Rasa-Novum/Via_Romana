@@ -32,8 +32,8 @@
 		"fabric-api": ">=${fapi}",
 		"rosetta_resources": ">=${rosetta_resources}",
 		"rosetta_resources_sync": ">=${rosetta_resources}",
-		"nexus": ">=0.1.0",
-		"cartography": ">=0.1.0",
+		"nexus": ">=0.1.1",
+		"cartography": ">=0.1.1",
     "rosetta_library": ">=${rosetta}", "rosetta_networking": ">=${rosetta}", "rosetta_attachments": ">=${rosetta}",
 		"rosetta_config": ">=${rosetta_config}",
 		"midnightlib": ">=1.9.0"

@@ -8,7 +8,9 @@ import net.rasanovum.rosetta.network.RosettaPacket;
 import net.rasanovum.viaromana.network.ServerRequestValidator;
 
 public record ChartVisitC2S(Kind kind, BlockPos node, BlockPos sign) implements RosettaPacket {
-    public enum Kind { START, SAMPLE, SIGN, CANCEL }
+    public enum Kind {
+        START, SAMPLE, SIGN, CANCEL
+    }
 
     public ChartVisitC2S(FriendlyByteBuf buffer) {
         this(buffer.readEnum(Kind.class), buffer.readBlockPos(), buffer.readBlockPos());

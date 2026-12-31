@@ -29,7 +29,6 @@ final class TerrainSectionStore implements AutoCloseable {
     private final LinkedHashSet<Long> recentWorldGroups = new LinkedHashSet<>();
     private final LinkedHashSet<Long> recentRegions = new LinkedHashSet<>();
 
-
     TerrainSectionStore(Path path, UUID expectedIdentity) throws IOException {
         try {
             store = new MVStore.Builder().fileName(path.toString()).cacheSize(32).autoCommitDisabled().open();
@@ -53,7 +52,8 @@ final class TerrainSectionStore implements AutoCloseable {
                 throw new IOException("Terrain store format or world identity mismatch");
             }
             if (storedIdentity == null && !index.isEmpty()) throw new IOException("Terrain store has no identity");
-            identity = storedIdentity != null ? UUID.fromString(storedIdentity)
+            identity = storedIdentity != null
+                    ? UUID.fromString(storedIdentity)
                     : expectedIdentity != null ? expectedIdentity : UUID.randomUUID();
             if (storedIdentity != null && !identity.toString().equalsIgnoreCase(storedIdentity)) {
                 throw new IOException("Malformed terrain identity");
@@ -132,7 +132,8 @@ final class TerrainSectionStore implements AutoCloseable {
         input.get(mask);
         var charted = BitSet.valueOf(mask);
         if (source < 0 || terrain < 0 || (source == 0) != generated.isEmpty()
-                || (terrain == 0) != charted.isEmpty()) throw new IOException("Incoherent terrain index");
+                || (terrain == 0) != charted.isEmpty())
+            throw new IOException("Incoherent terrain index");
         return new MapRegion.Index(source, terrain, generated, charted);
     }
 
@@ -180,8 +181,7 @@ final class TerrainSectionStore implements AutoCloseable {
         return result;
     }
 
-    MapRegion acceptRegionSection(int x, int z, long expectedRevision, byte[] encoded, boolean worldOverview)
-            throws IOException {
+    MapRegion acceptRegionSection(int x, int z, long expectedRevision, byte[] encoded, boolean worldOverview) throws IOException {
         if (TerrainSectionCodec.revision(encoded) != expectedRevision) return null;
         long key = address(x, z);
         var sections = worldOverview ? worldOverviews : biomeRegions;

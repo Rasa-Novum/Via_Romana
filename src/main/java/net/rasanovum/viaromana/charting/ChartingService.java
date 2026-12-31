@@ -47,7 +47,7 @@ public final class ChartingService {
                             Node.NodeData.CODEC.read(buffer),
                             PacketCollections.read(buffer, Node.NodeData.MAX_NODES, LinkRequest.CODEC::read))),
             (player, request) -> {
-                String rejection = ServerRequestValidator.chartNodesRejectionReason(player, request.nodes(), false);
+                String rejection = ServerRequestValidator.chartNodesRejectionReason(player, request.nodes());
                 if (rejection != null) {
                     ViaRomana.LOGGER.warn("Rejected charted path from {}: {}", player.getUUID(), rejection);
                     return false;

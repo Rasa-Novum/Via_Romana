@@ -46,7 +46,7 @@ final class MapMarkerCompat {
     //?}
 
     //? if >=26.1 {
-    /*private static final RenderPipeline MARKER_PIPELINE = GpuCompat.bindings(GpuCompat.quads(RenderPipeline.builder(), DefaultVertexFormat.POSITION_TEX_COLOR),
+    /*static final RenderPipeline MARKER_PIPELINE = GpuCompat.bindings(GpuCompat.quads(RenderPipeline.builder(), DefaultVertexFormat.POSITION_TEX_COLOR),
             new String[] {"Sampler0"}, "DynamicTransforms", "Projection")
             .withLocation(RegistryCompat.getLocation("via_romana:pipeline/map_marker"))
             .withVertexShader(RegistryCompat.getLocation("minecraft:core/position_tex_color"))
@@ -79,7 +79,6 @@ final class MapMarkerCompat {
         for (Map.Entry<ResourceLocation, List<MapDestinationOverlay.MarkerDrawCall>> entry : batches.entrySet()) {
             AbstractTexture texture = textureManager.getTexture(entry.getKey());
             renderState.addGuiElement(new MapMarkerBatchRenderState(
-                    MARKER_PIPELINE,
                     TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler()),
                     pose,
                     entry.getValue(),

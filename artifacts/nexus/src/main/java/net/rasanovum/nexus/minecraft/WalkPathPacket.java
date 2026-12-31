@@ -13,7 +13,8 @@ import net.rasanovum.rosetta.network.RosettaNetwork;
 import net.rasanovum.rosetta.network.RosettaPacket;
 
 public record WalkPathPacket(ResourceLocation owner, List<BlockPos> path, String driftMessage, String destination)
-        implements RosettaPacket {
+        implements
+            RosettaPacket {
     public static final int MAX_POSITIONS = 65_536;
 
     public WalkPathPacket {
@@ -23,17 +24,11 @@ public record WalkPathPacket(ResourceLocation owner, List<BlockPos> path, String
         destination = destination == null ? "" : destination;
     }
 
-    public static void send(
-            ServerPlayer player, ResourceLocation owner, List<BlockPos> path, String driftTranslationKey) {
+    public static void send(ServerPlayer player, ResourceLocation owner, List<BlockPos> path, String driftTranslationKey) {
         send(player, owner, path, driftTranslationKey, "");
     }
 
-    public static void send(
-            ServerPlayer player,
-            ResourceLocation owner,
-            List<BlockPos> path,
-            String driftTranslationKey,
-            String destination) {
+    public static void send(ServerPlayer player, ResourceLocation owner, List<BlockPos> path, String driftTranslationKey, String destination) {
         RosettaNetwork.sendToPlayer(new WalkPathPacket(owner, path, driftTranslationKey, destination), player);
     }
 

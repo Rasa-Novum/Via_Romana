@@ -54,8 +54,8 @@ public final class BiomeProfilerTerrainTest {
         var source = MultiNoiseBiomeSource.createFromPreset(preset);
         assert source.possibleBiomes().size() == 5;
         for (var biome : source.possibleBiomes()) {
-            assert BiomeProfiler.inferClimateTerrain(router, preset.value().parameters(), biome, seaLevel, minY, maxY - 1, probes)
-                    == null : "Nether's constant depth must be rejected for " + biome;
+            assert BiomeProfiler.inferClimateTerrain(router, preset.value().parameters(), biome, seaLevel, minY, maxY - 1, probes) == null
+                    : "Nether's constant depth must be rejected for " + biome;
             int platformY = BiomeProfiler.profilePlatformHeight(dimension, minY, maxY, seaLevel + 15, seaLevel, false);
             assert platformY == 47 : biome + " platform Y " + platformY;
         }
@@ -207,8 +207,8 @@ public final class BiomeProfilerTerrainTest {
         assert containsColor(crimson, Blocks.NETHER_WART_BLOCK.defaultBlockState().getMapColor(world, pos).id);
         assert containsColor(warped, Blocks.WARPED_WART_BLOCK.defaultBlockState().getMapColor(world, pos).id);
         int aquatic = 0;
-        for (int id=1;id<=palette.size();id++) {
-            var entry=palette.entry(id);
+        for (int id = 1; id <= palette.size(); id++) {
+            var entry = palette.entry(id);
             String name = entry.biome().getPath();
             assert entry.aquatic() == (name.endsWith("ocean") || name.endsWith("river")) : entry.biome();
             if (entry.aquatic()) {

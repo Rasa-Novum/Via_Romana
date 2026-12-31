@@ -1,6 +1,8 @@
 package net.rasanovum.nexus.minecraft;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -14,6 +16,11 @@ import net.rasanovum.rosetta.network.RosettaNetwork;
 
 final class NetworkClient implements RosettaClientEntrypoint {
     private static final int SYNC_RETRY_TICKS = 100;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "Nexus-client-graph");
+        thread.setDaemon(true);
+        return thread;
+    });
     private ClientLevel currentLevel;
     private int pendingSyncTicks;
 
@@ -25,6 +32,7 @@ final class NetworkClient implements RosettaClientEntrypoint {
     @Override
     public void onClientStopping() {
         onDisconnect();
+        worker.shutdownNow();
     }
 
     @Override
@@ -85,7 +93,7 @@ final class NetworkClient implements RosettaClientEntrypoint {
         pendingSyncTicks = 0;
         for (MinecraftNetwork<?, ?> network : NetworkRuntime.networks()) {
             if (network.synced() && !network.ready()) {
-                RosettaNetwork.sendToServer(network.beginClientSync(level.dimension()));
+                RosettaNetwork.sendToServer(network.beginClientSync(level.dimension(), worker, Minecraft.getInstance()));
             }
         }
     }
@@ -95,7 +103,7 @@ final class NetworkClient implements RosettaClientEntrypoint {
             if (level == null) {
                 network.clearClient();
             } else if (network.synced()) {
-                RosettaNetwork.sendToServer(network.beginClientSync(level.dimension()));
+                RosettaNetwork.sendToServer(network.beginClientSync(level.dimension(), worker, Minecraft.getInstance()));
             }
         }
     }

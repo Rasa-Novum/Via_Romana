@@ -20,7 +20,8 @@ public final class KeyedRegistry<T> {
         T previous = entries.putIfAbsent(key.apply(value), value);
         if (previous == null) return value;
         if (!equivalent.test(previous, value)) {
-            ViaRomana.LOGGER.warn("Duplicate {} registration for {} with differing parameters: existing {}, attempted {}. Keeping existing instance.",
+            ViaRomana.LOGGER.warn(
+                    "Duplicate {} registration for {} with differing parameters: existing {}, attempted {}. Keeping existing instance.",
                     label, key.apply(value), previous, value);
         }
         return previous;

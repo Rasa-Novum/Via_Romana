@@ -21,8 +21,7 @@ public record GraphSnapshot<N extends NetworkNode>(UUID id, List<Entry<N>> nodes
         return changed == nodes ? this : new GraphSnapshot<>(id, changed);
     }
 
-    public static <N extends NetworkNode> List<GraphSnapshot<N>> filterRecords(
-            List<GraphSnapshot<N>> snapshots, UnaryOperator<Map<RecordType<?>, Object>> filter) {
+    public static <N extends NetworkNode> List<GraphSnapshot<N>> filterRecords(List<GraphSnapshot<N>> snapshots, UnaryOperator<Map<RecordType<?>, Object>> filter) {
         return filter == null ? snapshots : mapChanged(snapshots, snapshot -> snapshot.filterRecords(filter));
     }
 
@@ -39,8 +38,7 @@ public record GraphSnapshot<N extends NetworkNode>(UUID id, List<Entry<N>> nodes
         return result;
     }
 
-    public static Map<RecordType<?>, Object> addRecord(
-            Map<RecordType<?>, Object> row, RecordType<?> type, Object value) {
+    public static Map<RecordType<?>, Object> addRecord(Map<RecordType<?>, Object> row, RecordType<?> type, Object value) {
         if (row.isEmpty()) return Map.of(type, value);
         if (row.size() == 1) row = new LinkedHashMap<>(row);
         row.put(type, value);

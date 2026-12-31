@@ -54,9 +54,7 @@ public final class ServerMapManager {
             return !detail.isEmpty() || !refresh.isEmpty();
         }
 
-        private boolean isEmpty() {
-            return coarse.isEmpty() && !hasDetail();
-        }
+        private boolean isEmpty() { return coarse.isEmpty() && !hasDetail(); }
 
         private void filterCoarse(BitSet chunks, BitSet prepared) {
             if (!regenerateCoarse) chunks.andNot(prepared);
@@ -138,13 +136,7 @@ public final class ServerMapManager {
     private long batchSyncNanos;
     private int batchCommits;
 
-    public ServerMapManager(
-            TerrainServerStore store,
-            Executor worker,
-            Executor owner,
-            Semaphore slots,
-            ChunkSource source,
-            Consumer<Throwable> errors) {
+    public ServerMapManager(TerrainServerStore store, Executor worker, Executor owner, Semaphore slots, ChunkSource source, Consumer<Throwable> errors) {
         this.store = store;
         this.worker = worker;
         this.owner = owner;
@@ -491,7 +483,8 @@ public final class ServerMapManager {
     private boolean shouldFlush(Map.Entry<Long, Request> next) {
         if (batch.isEmpty()) return false;
         if (batch.size() >= SAVE_BATCH || next == null || batch.containsKey(next.getKey())
-                || tick - batchAt >= PUBLICATION_TICKS) return true;
+                || tick - batchAt >= PUBLICATION_TICKS)
+            return true;
         // Publish the coarse map while detailed terrain is still pending.
         return batch.values().iterator().next().request.coarse.isEmpty() != next.getValue().coarse.isEmpty();
     }
@@ -608,7 +601,8 @@ public final class ServerMapManager {
         active = null;
         if (!save) store.close();
         CompletableFuture<Void> drained = work == null
-                ? CompletableFuture.completedFuture(null) : work.handle((unused, error) -> null);
+                ? CompletableFuture.completedFuture(null)
+                : work.handle((unused, error) -> null);
         drained = drained.thenRun(() -> {
             if (heldSlot) slots.release();
         });

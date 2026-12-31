@@ -14,7 +14,7 @@ public final class LegacyPathDataTest {
         try {
             CompoundTag legacy = new CompoundTag();
             ListTag nodes = new ListTag();
-            CompoundTag first = node(100, new long[] {200});
+            CompoundTag first = node(100, new long[]{ 200 });
             first.putByte("clearance", (byte) 255);
             CompoundTag destination = new CompoundTag();
             UUID owner = new UUID(1, 2);
@@ -26,7 +26,7 @@ public final class LegacyPathDataTest {
             destination.putUUID("owner", owner);
             first.put("destination", destination);
             nodes.add(first);
-            CompoundTag second = node(200, new long[] {100});
+            CompoundTag second = node(200, new long[]{ 100 });
             second.putFloat("quality", 0.5F);
             second.putFloat("clearance", 2.6F);
             nodes.add(second);
@@ -79,7 +79,7 @@ public final class LegacyPathDataTest {
                 require(direct.findPath(100, 200).size() == 2, "2.0.x route lost");
                 require(direct.getDestination(100).orElseThrow().equals(restored), "2.0.x destination lost");
 
-                Files.write(file, new byte[] {1, 2, 3});
+                Files.write(file, new byte[]{ 1, 2, 3 });
                 try {
                     LegacyPathData.read(file);
                     throw new AssertionError("Accepted corrupt compressed data");
@@ -89,7 +89,7 @@ public final class LegacyPathDataTest {
             } finally {
                 Files.deleteIfExists(file);
             }
-            first.putLongArray("connections", new long[] {100, 200, 300, 400});
+            first.putLongArray("connections", new long[]{ 100, 200, 300, 400 });
             second.put("destination", destination.copy());
             PathGraph repaired = LegacyPathData.decode(legacy);
             require(repaired.size() == 3 && repaired.components().size() == 1, "valid components were lost");
@@ -114,8 +114,8 @@ public final class LegacyPathDataTest {
         tag.put("nodes", nodes);
         nodes.add(new CompoundTag());
         nodes.add(node(BlockPos.ZERO.asLong(), new long[0]));
-        float[] quality = {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1, 2, 0.25F};
-        float[] expected = {1, 1, 1, 0, 1, 0.25F};
+        float[] quality = { Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1, 2, 0.25F };
+        float[] expected = { 1, 1, 1, 0, 1, 0.25F };
         for (int i = 0; i < quality.length; i++) {
             CompoundTag node = node(i + 1, new long[0]);
             node.putFloat("quality", quality[i]);
@@ -133,13 +133,13 @@ public final class LegacyPathDataTest {
         CompoundTag tag = new CompoundTag();
         tag.put("nodes", new ListTag());
         require(LegacyPathData.decode(tag).size() == 0, "empty legacy graph rejected");
-        String[] names = {"NONE", "ACCESS", "DESTINATION", "PRIVATE", "UNKNOWN"};
+        String[] names = { "NONE", "ACCESS", "DESTINATION", "PRIVATE", "UNKNOWN" };
         DestinationLinkType[] types = {
-            DestinationLinkType.NONE,
-            DestinationLinkType.ACCESS,
-            DestinationLinkType.DESTINATION,
-            DestinationLinkType.PRIVATE,
-            DestinationLinkType.NONE
+                DestinationLinkType.NONE,
+                DestinationLinkType.ACCESS,
+                DestinationLinkType.DESTINATION,
+                DestinationLinkType.PRIVATE,
+                DestinationLinkType.NONE
         };
         for (int i = 0; i < names.length; i++) {
             CompoundTag node = node(123, new long[0]);
@@ -157,8 +157,7 @@ public final class LegacyPathDataTest {
                 require(LegacyPathData.decode(tag).getDestination(123).isEmpty(), "invalid link survived");
                 continue;
             }
-            DestinationMetadata restored =
-                    LegacyPathData.decode(tag).getDestination(123).orElseThrow();
+            DestinationMetadata restored = LegacyPathData.decode(tag).getDestination(123).orElseThrow();
             require(restored.settings().linkType() == types[i], "legacy link type changed");
             if (types[i] == DestinationLinkType.PRIVATE) {
                 require(!restored.isAccessibleBy(UUID.randomUUID()), "ownerless private legacy destination exposed");

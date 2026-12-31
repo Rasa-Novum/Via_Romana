@@ -5,6 +5,7 @@ import com.mojang.serialization.Dynamic;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -31,6 +32,7 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
         void changed(ResourceKey<Level> dimension, GraphChange change, boolean replaced);
     }
 
+    private static final int MAX_QUEUED_PARTS = 256;
     private final ResourceLocation id;
     private final boolean synced;
     private final Supplier<G> factory;
@@ -48,6 +50,13 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
     private ResourceKey<Level> clientDimension;
     private long revision;
     private UUID clientSession;
+    private Executor worker;
+    private Executor owner;
+    // The queue advances per part, but input waits for the whole transaction.
+    private CompletableFuture<Void> queue = CompletableFuture.completedFuture(null);
+    private CompletableFuture<Void> publication = queue;
+    private Throwable syncFailure;
+    private int queuedParts;
     private CompletableFuture<G> readiness = new CompletableFuture<>();
     private final Map<UUID, Subscription> subscriptions = new HashMap<>();
 
@@ -67,28 +76,24 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
     }
 
     /** Even an empty attachment suppresses import. Throw on failure to protect the old data. */
-    public MinecraftNetwork(ResourceLocation id, Supplier<G> factory, BufferCodec<List<N>> nodes,
-                            Function<ServerLevel, Optional<G>> importLegacy) {
+    public MinecraftNetwork(ResourceLocation id, Supplier<G> factory, BufferCodec<List<N>> nodes, Function<ServerLevel, Optional<G>> importLegacy) {
         this(id, factory, nodes, importLegacy, true);
     }
 
     /** Pass false to keep a persistent graph server-side. */
-    public MinecraftNetwork(ResourceLocation id, Supplier<G> factory, BufferCodec<List<N>> nodes,
-                            Function<ServerLevel, Optional<G>> legacyLoader, boolean synced) {
+    public MinecraftNetwork(ResourceLocation id, Supplier<G> factory, BufferCodec<List<N>> nodes, Function<ServerLevel, Optional<G>> legacyLoader, boolean synced) {
         this.id = id;
         this.synced = synced;
         this.legacyLoader = Objects.requireNonNull(legacyLoader);
         this.factory = factory;
         this.client = factory.get();
         this.codec = new NetworkCodec<>(client.definition(), nodes);
-        this.attachment =
-                RosettaAttachments.level(id.getNamespace()).persistent(id.getPath(), factory, persistenceCodec());
+        this.attachment = RosettaAttachments.level(id.getNamespace()).persistent(id.getPath(), factory, persistenceCodec());
         this.replica = new GraphReplica<>(client);
         NetworkRuntime.register(this);
     }
 
-    public static <N extends NetworkNode, G extends NetworkGraph<N>> MinecraftNetwork<N, G> serverOnly(
-            ResourceLocation id, Supplier<G> factory, BufferCodec<List<N>> nodes) {
+    public static <N extends NetworkNode, G extends NetworkGraph<N>> MinecraftNetwork<N, G> serverOnly(ResourceLocation id, Supplier<G> factory, BufferCodec<List<N>> nodes) {
         return new MinecraftNetwork<>(id, factory, nodes, level -> Optional.empty(), false);
     }
 
@@ -97,10 +102,7 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
     public boolean synced() { return synced; }
 
     /** Per-level state expires when the server stops. */
-    public <S> Function<ServerLevel, ComponentStates<N, S>> serverStates(
-            Function<NetworkGraph.Component, S> stateFactory,
-            BiConsumer<NetworkGraph.Component, S> onUpdate,
-            BiConsumer<UUID, S> onRemove) {
+    public <S> Function<ServerLevel, ComponentStates<N, S>> serverStates(Function<NetworkGraph.Component, S> stateFactory, BiConsumer<NetworkGraph.Component, S> onUpdate, BiConsumer<UUID, S> onRemove) {
         Objects.requireNonNull(stateFactory, "stateFactory");
         Objects.requireNonNull(onUpdate, "onUpdate");
         Objects.requireNonNull(onRemove, "onRemove");
@@ -119,15 +121,19 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
 
     public ResourceKey<Level> clientDimension() { return clientDimension; }
 
-    public boolean ready() { return replica.ready(); }
+    public boolean ready() { return replica.ready() && syncFailure == null; }
 
     public long revision() { return revision; }
 
     /** Completes after client listeners see the initial snapshot. A world reset cancels it. */
-    public CompletionStage<G> whenReady() { return readiness.minimalCompletionStage(); }
+    public CompletionStage<G> whenReady() {
+        return readiness.minimalCompletionStage();
+    }
 
-    NetworkSyncRequest beginClientSync(ResourceKey<Level> dimension) {
+    NetworkSyncRequest beginClientSync(ResourceKey<Level> dimension, Executor worker, Executor owner) {
         clearClient();
+        this.worker = worker;
+        this.owner = owner;
         clientDimension = dimension;
         clientSession = UUID.randomUUID();
         return new NetworkSyncRequest(id, dimension, clientSession);
@@ -154,8 +160,9 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
     private Subscription subscription(ServerPlayer player) {
         Subscription subscription = subscriptions.get(player.getUUID());
         return subscription != null
-                        && subscription.dimension().equals(EntityCompat.getPlayerServerLevel(player).dimension())
-                ? subscription : null;
+                && subscription.dimension().equals(EntityCompat.getPlayerServerLevel(player).dimension())
+                        ? subscription
+                        : null;
     }
 
     private List<ServerPlayer> subscribers(ServerLevel level) {
@@ -283,8 +290,7 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
         distribute(level, recipients, mode, snapshots, List.copyOf(change.removedScopeIds()));
     }
 
-    private void distribute(ServerLevel level, List<ServerPlayer> recipients, GraphReplica.Mode mode,
-                            List<GraphSnapshot<N>> snapshots, List<UUID> deleted) {
+    private void distribute(ServerLevel level, List<ServerPlayer> recipients, GraphReplica.Mode mode, List<GraphSnapshot<N>> snapshots, List<UUID> deleted) {
         if (recordFilter == null) {
             sendParts(level, recipients, mode, snapshots, deleted);
             return;
@@ -299,8 +305,7 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
         if (!shared.isEmpty()) sendParts(level, shared, mode, snapshots, deleted);
     }
 
-    private void sendParts(ServerLevel level, List<ServerPlayer> recipients, GraphReplica.Mode mode,
-                           List<GraphSnapshot<N>> snapshots, List<UUID> deleted) {
+    private void sendParts(ServerLevel level, List<ServerPlayer> recipients, GraphReplica.Mode mode, List<GraphSnapshot<N>> snapshots, List<UUID> deleted) {
         List<NetworkSyncPacket.PreparedPart> parts;
         try {
             parts = NetworkSyncPacket.prepare(id, level.dimension(), codec, GraphReplica.split(mode, snapshots, deleted, 1200));
@@ -315,20 +320,63 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
 
     @SuppressWarnings("unchecked")
     void accept(ResourceKey<Level> dimension, UUID session, GraphReplica.Part<?> part) {
-        if (!synced || !Objects.equals(clientDimension, dimension) || !Objects.equals(clientSession, session)) return;
-        GraphChange accepted;
-        try {
-            accepted = replica.accept((GraphReplica.Part<N>) part).orElse(null);
-        } catch (IllegalArgumentException exception) {
-            NetworkRuntime.LOGGER.warn("Rejected graph update for {} in {}", id, dimension, exception);
+        if (!synced || clientSession == null || !clientSession.equals(session) || !Objects.equals(clientDimension, dimension)) return;
+        if (queuedParts >= MAX_QUEUED_PARTS) {
+            // The normal handshake retries after a reset.
+            NetworkRuntime.LOGGER.warn("Resetting overloaded graph subscription for {}", id);
+            clearClient();
+            publication = CompletableFuture.failedFuture(new IllegalStateException("Graph queue overloaded"));
             return;
         }
-        boolean replaced = part.mode() == GraphReplica.Mode.SNAPSHOT;
-        if (accepted == null || (!accepted.changed() && !replaced)) return;
+        var previous = publication;
+        if (part.index() == 0 || publication.isDone()) publication = new CompletableFuture<>();
+        var transaction = publication;
+        queuedParts++;
+        queue = queue.thenCompose(ignored -> {
+            if (!session.equals(clientSession)) return CompletableFuture.completedFuture(Optional.<GraphChange>empty());
+            queuedParts--;
+            if (part.index() == 0 && !previous.isDone()) previous.cancel(false);
+            return replica.accept((GraphReplica.Part<N>) part, worker, owner);
+        }).handle((change, error) -> {
+            if (!session.equals(clientSession)) {
+                transaction.cancel(false);
+            } else if (error != null) {
+                NetworkRuntime.LOGGER.warn("Rejected graph update for {} in {}", id, dimension, error);
+                syncFailure = error;
+                if (readiness.isDone()) readiness = new CompletableFuture<>();
+                transaction.completeExceptionally(error);
+            } else if (change.isPresent()) {
+                boolean replaced = part.mode() == GraphReplica.Mode.SNAPSHOT;
+                if (replaced) syncFailure = null;
+                publish(change.get(), replaced);
+                if (syncFailure == null) transaction.complete(null);
+                else transaction.completeExceptionally(syncFailure);
+            }
+            return null;
+        });
+    }
+
+    CompletableFuture<Void> pendingPublications() { return publication; }
+
+    /** Returns false for an idle graph. Deferred actions run only after successful publication in this session. */
+    public boolean deferUntilPublished(Runnable action) {
+        if (publication.isDone()) return false;
+        publication.thenAccept(ignored -> {
+            try {
+                action.run();
+            } catch (RuntimeException error) {
+                NetworkRuntime.LOGGER.warn("Deferred client action failed for {}", id, error);
+            }
+        });
+        return true;
+    }
+
+    private void publish(GraphChange accepted, boolean replaced) {
+        if (!accepted.changed() && !replaced) return;
         CompletableFuture<G> currentReadiness = readiness;
         revision++;
-        notifyClient(dimension, accepted, replaced);
-        currentReadiness.complete(client);
+        notifyClient(clientDimension, accepted, replaced);
+        if (ready()) currentReadiness.complete(client);
     }
 
     private void notifyClient(ResourceKey<Level> dimension, GraphChange change, boolean replaced) {
@@ -345,6 +393,11 @@ public final class MinecraftNetwork<N extends NetworkNode, G extends NetworkGrap
         CompletableFuture<G> previous = readiness;
         readiness = new CompletableFuture<>();
         clientSession = null;
+        syncFailure = null;
+        publication.cancel(false);
+        queue = CompletableFuture.completedFuture(null);
+        publication = queue;
+        queuedParts = 0;
         previous.cancel(false);
         replica.clear();
         clientDimension = null;

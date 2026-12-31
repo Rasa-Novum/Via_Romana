@@ -6,8 +6,7 @@ public final class MapCameraTest {
     private static final int WIDTH = 640;
     private static final int HEIGHT = 360;
     private static final int MARGIN = 40;
-    private static final MapCoordinateSystem CAMERA =
-            new MapCoordinateSystem(-2000, -1800, 4096, 4096, 1, 0, 0, 3, 12, -8);
+    private static final MapCoordinateSystem CAMERA = new MapCoordinateSystem(-2000, -1800, 4096, 4096, 1, 0, 0, 3, 12, -8);
 
     public static void main(String[] args) {
         unsnappedCoordinates();
@@ -19,6 +18,7 @@ public final class MapCameraTest {
         overscanGridAndReuse();
         easedCursorLock();
         easedFitClampsPan();
+        fitInsideParchment();
         cutoutEdgeOpacity();
         System.out.println("Unsnapped camera, anchored overscan, UV transform and eased zoom passed");
     }
@@ -40,7 +40,7 @@ public final class MapCameraTest {
         var easedZoom = viewport(CAMERA.zoomAt(WIDTH / 2f, HEIGHT / 2f, WIDTH, HEIGHT, 3.45f, MARGIN));
         var largeZoom = viewport(CAMERA.zoomAt(WIDTH / 2f, HEIGHT / 2f, WIDTH, HEIGHT, 4, MARGIN));
         var zoomOut = viewport(CAMERA.zoomAt(0, HEIGHT / 2f, WIDTH, HEIGHT, 2.45f, MARGIN));
-        for (int guiScale : new int[] {1, 2, 3, 4, 7}) {
+        for (int guiScale : new int[]{ 1, 2, 3, 4, 7 }) {
             MapSubplane plane = MapSubplane.anchor(first, guiScale);
             MapSubplane next = MapSubplane.anchor(largePan, guiScale);
             require(plane.textureWidth() <= 4096 && plane.textureHeight() <= 4096, "Subplane exceeds texture cap");
@@ -49,7 +49,7 @@ public final class MapCameraTest {
             }
             require(plane.covers(first, guiScale), "New subplane lacks its viewport");
             require(plane.covers(smallPan, guiScale), "Small drag rebuilt the plane");
-            for (var changed : new MapViewport[] {largePan, easedZoom, largeZoom, zoomOut}) {
+            for (var changed : new MapViewport[]{ largePan, easedZoom, largeZoom, zoomOut }) {
                 require(!plane.covers(changed, guiScale), "Changed camera must rebuild the plane");
                 var rebuilt = MapSubplane.anchor(changed, guiScale);
                 require(rebuilt.covers(changed, guiScale), "Rebuilt plane lacks its viewport");
@@ -92,7 +92,7 @@ public final class MapCameraTest {
         double wx = start.worldX(x);
         double wz = start.worldZ(y);
         float previousZoom = CAMERA.zoom();
-        for (long nanos : new long[] {20_000_001, 80_000_001, 159_000_001, 160_000_001}) {
+        for (long nanos : new long[]{ 20_000_001, 80_000_001, 159_000_001, 160_000_001 }) {
             var current = ease.sample(nanos, WIDTH, HEIGHT, MARGIN, false);
             var info = current.resolve(WIDTH, HEIGHT, MARGIN, true);
             require(current.zoom() >= previousZoom && current.zoom() <= target.zoom(), "Zoom did not converge");
@@ -119,9 +119,35 @@ public final class MapCameraTest {
         near(settled.panY(), 0, 0);
     }
 
+    private static void fitInsideParchment() {
+        var camera = new MapCoordinateSystem(-50, -50, 640, 640, 1, 20, 20, 1, 0, 0);
+        for (boolean horizontal : new boolean[]{ true, false }) {
+            int width = horizontal ? 512 : 272;
+            int height = horizontal ? 272 : 512;
+            int clip = 217;
+            var min = new BlockPos(horizontal ? -6 : 0, 0, horizontal ? 0 : -6);
+            var max = new BlockPos(horizontal ? 46 : 0, 0, horizontal ? 0 : 46);
+            var fit = camera.zoomToFit(min, max,
+                    width, height, MARGIN, false, clip, clip).clamped(width, height, MARGIN);
+            var viewport = new MapViewport(fit.resolve(width, height, MARGIN, true),
+                    (width - clip) / 2, (height - clip) / 2, clip, clip, 12, 1);
+            for (int pos : new int[]{ 0, 40 }) {
+                var point = viewport.worldToScreen(new BlockPos(horizontal ? pos : 0, 0, horizontal ? 0 : pos));
+                require(viewport.isMarkerVisibleAt(point.x, point.y), "Group zoom clipped a member");
+            }
+        }
+    }
+
     private static void cutoutEdgeOpacity() {
+        for (float alpha : new float[]{ 0.05f, Math.nextUp(0.05f) }) {
+            var frame = new MapViewport(viewport(CAMERA).info(), 0, 0, 200, 200, 0, alpha);
+            require(MapViewport.isMarkerVisible(alpha) == (alpha > 0.05f)
+                    && frame.isMarkerVisibleAt(100, 100) == MapViewport.isMarkerVisible(alpha),
+                    "marker drawing and hit testing disagree at the opacity cutoff");
+        }
         var cutout = new MapViewport.EdgeCutout(100.0f, 50.0f, 30.0f, 6.0f);
-        var vp = new MapViewport(CAMERA.resolve(0, 0, 200, 200, 0, true), 0, 20, 200, 180, 10.0f, 1.0f, cutout, new MapViewport.EdgeCutout(100.0f, 170.0f, 30.0f, 6.0f));
+        var vp = new MapViewport(CAMERA.resolve(0, 0, 200, 200, 0, true), 0, 20, 200, 180, 10.0f, 1.0f, cutout,
+                new MapViewport.EdgeCutout(100.0f, 170.0f, 30.0f, 6.0f));
         near(vp.edgeOpacity(100.0, 45.0), 0.0, 1e-5);
         near(vp.edgeOpacity(100.0, 50.0), 0.0, 1e-5);
         near(vp.edgeOpacity(100.0, 55.0), 0.5, 1e-5);
@@ -129,8 +155,8 @@ public final class MapCameraTest {
         near(vp.edgeOpacity(135.0, 35.0), 0.5, 1e-5);
         near(vp.edgeOpacity(170.0, 35.0), 1.0, 1e-5);
         // Both cutouts share the same rounded SDF and the viewport combines their masks.
-        for (double x : new double[] {100.0, 124.0, 130.0, 135.0, 170.0}) {
-            for (double y : new double[] {35.0, 44.0, 50.0, 55.0, 62.0, 100.0}) {
+        for (double x : new double[]{ 100.0, 124.0, 130.0, 135.0, 170.0 }) {
+            for (double y : new double[]{ 35.0, 44.0, 50.0, 55.0, 62.0, 100.0 }) {
                 near(vp.topCutout().signedDistance(x, y, false),
                         vp.bottomCutout().signedDistance(x, 220.0 - y, true), 1e-6);
                 near(vp.edgeOpacity(x, y), vp.edgeOpacity(x, 220.0 - y), 1e-6);

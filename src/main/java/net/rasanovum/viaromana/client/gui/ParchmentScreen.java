@@ -3,7 +3,6 @@ package net.rasanovum.viaromana.client.gui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.rasanovum.rosetta.client.gui.CompatScreen;
 import net.rasanovum.rosetta.client.gui.GuiCompat;
 import net.rasanovum.rosetta.client.gui.KeyInput;
 import net.rasanovum.rosetta.util.RegistryCompat;
@@ -20,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-abstract class ParchmentScreen extends CompatScreen {
+abstract class ParchmentScreen extends ViaRomanaScreen {
     protected static final int PANEL_SIZE = 256;
     protected static final int USABLE_WIDTH = 230;
     protected static final int ACTION_HEIGHT = 16;
@@ -85,14 +84,12 @@ abstract class ParchmentScreen extends CompatScreen {
         return addRenderableWidget(field);
     }
 
-    protected final <T> CycleButton<T> addFormChoice(int y, int width, T value, Component label,
-            Consumer<T> onSelect, Component tooltip) {
+    protected final <T> CycleButton<T> addFormChoice(int y, int width, T value, Component label, Consumer<T> onSelect, Component tooltip) {
         return addRenderableWidget(new CycleButton<>(font, usableX + FORM_INSET, y, width, ACTION_HEIGHT,
                 value, label, onSelect, tooltip));
     }
 
-    protected final <T> int addFormChoices(List<CycleButton<T>> buttons, Iterable<T> values, int width,
-            Function<T, String> translationKey, String labelSuffix, Consumer<T> onSelect) {
+    protected final <T> int addFormChoices(List<CycleButton<T>> buttons, Iterable<T> values, int width, Function<T, String> translationKey, String labelSuffix, Consumer<T> onSelect) {
         buttons.clear();
         int y = usableY + FORM_TYPE_Y;
         for (T value : values) {
@@ -168,9 +165,8 @@ abstract class ParchmentScreen extends CompatScreen {
         GuiCompat.blit(guiGraphics, texture, panelX, panelY, 0, 0, PANEL_SIZE, PANEL_SIZE, PANEL_SIZE, PANEL_SIZE);
     }
 
-    protected final void renderEditorFrame(GuiGraphics graphics, int mouseX, int mouseY, float partialTick,
-            Component heading, boolean form) {
-        renderWorldBackdrop(graphics);
+    protected final void renderEditorFrame(GuiGraphics graphics, int mouseX, int mouseY, float partialTick, Component heading, boolean form) {
+        drawWorldBackground(graphics);
         renderPanel(graphics, mouseX, mouseY, partialTick);
         renderPanelTitle(graphics, heading);
         if (form) renderFormLabels(graphics);
@@ -179,18 +175,5 @@ abstract class ParchmentScreen extends CompatScreen {
     protected final void renderPanelTitle(GuiGraphics guiGraphics, Component heading) {
         GuiCompat.drawString(guiGraphics, font, heading, centeredX(font.width(heading)),
                 usableY + 10, GuiConstants.TEXT_COLOR_PRIMARY, false);
-    }
-
-    //? if >1.20.1 {
-    @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {}
-    //?}
-
-    protected final void renderWorldBackdrop(GuiGraphics guiGraphics) {
-        //? if >1.20.1 {
-        this.renderTransparentBackground(guiGraphics);
-        //?} else {
-        /*super.renderBackground(guiGraphics);
-        *///?}
     }
 }

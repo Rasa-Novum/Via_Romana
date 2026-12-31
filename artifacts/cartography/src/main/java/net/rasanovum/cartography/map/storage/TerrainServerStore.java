@@ -97,7 +97,8 @@ public final class TerrainServerStore implements AutoCloseable {
         }
         return withSections(target -> {
             byte[] header = section == TerrainSection.BIOME
-                    ? target.biomeRegion(x, z) : target.worldOverview(x, z);
+                    ? target.biomeRegion(x, z)
+                    : target.worldOverview(x, z);
             if (header == null || TerrainSectionCodec.revision(header) != revision) {
                 return null;
             }

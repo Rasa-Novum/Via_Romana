@@ -26,8 +26,7 @@ public class NodeRenderer {
     private static final float BEAM_H = PathSceneManager.NODE_HEIGHT, BEAM_W = 0.6f, FADE = 0.5f;
     private static final int SEGMENTS = 8;
 
-    private static final ResourceLocation TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/effect/node_beam.png");
+    private static final ResourceLocation TEXTURE = RegistryCompat.getLocation("via_romana:textures/effect/node_beam.png");
 
     public static final int CHARTING_COLOR = 0x00FF00;
     private static float globalAlpha = 0f, animTime = 0f;
@@ -62,8 +61,7 @@ public class NodeRenderer {
                 || player.getOffhandItem().getItem() instanceof ChartingMap);
     }
 
-    public static void renderNodeBeams(
-            PoseStack poseStack, ClientLevel level, Player player, float partialTicks, Frustum frustum) {
+    public static void renderNodeBeams(PoseStack poseStack, ClientLevel level, Player player, float partialTicks, Frustum frustum) {
         long now = System.nanoTime();
         float dt = lastTime == 0L ? 1f / 60f : Mth.clamp((now - lastTime) / 1e9f, 0f, 0.1f);
         lastTime = now;
@@ -85,8 +83,7 @@ public class NodeRenderer {
         manager.animate(playerPos, animTime, dt);
 
         Vec3 cameraPos = ClientCompat.cameraPosition(ClientCompat.mainCamera(Minecraft.getInstance()));
-        PathSceneManager.RenderContext ctx =
-                new PathSceneManager.RenderContext(cameraPos, playerPos, animTime, globalAlpha);
+        PathSceneManager.RenderContext ctx = new PathSceneManager.RenderContext(cameraPos, playerPos, animTime, globalAlpha);
 
         GeometryBuffers bufferSource = ViaRomanaClientEntrypoint.worldBuffers();
 
@@ -127,11 +124,7 @@ public class NodeRenderer {
         bufferSource.endBatch();
     }
 
-    private static void drawBeam(
-            PoseStack.Pose pose,
-            VertexConsumer consumer,
-            PathSceneManager.RenderPoint p,
-            PathSceneManager.RenderContext ctx) {
+    private static void drawBeam(PoseStack.Pose pose, VertexConsumer consumer, PathSceneManager.RenderPoint p, PathSceneManager.RenderContext ctx) {
         float alpha = p.getFinalAlpha() * ctx.globalAlpha();
 
         if (alpha <= 0.001f || p.renderPos == null) return;
@@ -169,9 +162,7 @@ public class NodeRenderer {
         }
     }
 
-    private static void drawFace(PoseStack.Pose pose, VertexConsumer cons,
-            float x0, float y0, float z0, float x1, float y1, float z1,
-            float a0, float a1, float r, float g, float b, float v0, float v1, float nx, float nz) {
+    private static void drawFace(PoseStack.Pose pose, VertexConsumer cons, float x0, float y0, float z0, float x1, float y1, float z1, float a0, float a1, float r, float g, float b, float v0, float v1, float nx, float nz) {
         RenderUtil.gradientQuad(pose, cons, x0, y0, z0, x1, y0, z1,
                 x1, y1, z1, x0, y1, z0, r, g, b, a0, a1, v0, v1, nx, 0, nz, false);
     }

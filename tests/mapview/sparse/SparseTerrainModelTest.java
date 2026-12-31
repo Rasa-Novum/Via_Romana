@@ -1,7 +1,6 @@
 import net.rasanovum.cartography.map.terrain.TerrainPyramid;
 import java.util.*;
 
-
 final class SparseTerrainModelTest {
     private static final TerrainPyramid.Sample BLACK = new TerrainPyramid.Sample(0, false, 0);
     private static final TerrainPyramid.Sample BLUE = new TerrainPyramid.Sample(0x1545cc, true, 0);
@@ -20,10 +19,12 @@ final class SparseTerrainModelTest {
             var key = TerrainPyramid.Key.atBlock(random.nextInt(256) - 128,
                     random.nextInt(256) - 128, 3);
             var approx = random.nextBoolean() ? BLACK : BLUE;
-            var observed = random.nextBoolean() ? TerrainPyramid.Sum.EMPTY
+            var observed = random.nextBoolean()
+                    ? TerrainPyramid.Sum.EMPTY
                     : TerrainPyramid.Sum.sample(new TerrainPyramid.Sample(
                             random.nextInt(1 << 24), random.nextBoolean(), random.nextInt(16)), 64, true);
-            var cell = random.nextInt(5) == 0 ? TerrainPyramid.Cell.EMPTY
+            var cell = random.nextInt(5) == 0
+                    ? TerrainPyramid.Cell.EMPTY
                     : TerrainPyramid.Cell.resolve(random.nextBoolean() ? approx : null, observed);
             boolean changed = !reference.getOrDefault(key, TerrainPyramid.Cell.EMPTY).equals(cell);
             check(tree.set(key, cell) == changed, "change detection");
@@ -45,8 +46,8 @@ final class SparseTerrainModelTest {
         var shuffled = new ArrayList<>(reference.entrySet());
         Collections.shuffle(shuffled, random);
         for (var item : shuffled) reversed.set(item.getKey(), item.getValue());
-        for (int z : new int[]{-1, 0}) {
-            for (int x : new int[]{-1, 0}) {
+        for (int z : new int[]{ -1, 0 }) {
+            for (int x : new int[]{ -1, 0 }) {
                 var root = new TerrainPyramid.Key(x, z, 26);
                 check(tree.get(root).equals(reversed.get(root)), "arrival order");
             }

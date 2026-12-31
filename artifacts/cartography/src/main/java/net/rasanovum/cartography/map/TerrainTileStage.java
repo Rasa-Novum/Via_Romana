@@ -15,7 +15,8 @@ public final class TerrainTileStage {
         for (int i = 0; i < SRGB.length; i++) {
             double linear = i / (double) TerrainPyramid.LINEAR_MAX;
             SRGB[i] = (int) Math.round(255 * (linear <= .0031308
-                    ? linear * 12.92 : 1.055 * Math.pow(linear, 1 / 2.4) - .055));
+                    ? linear * 12.92
+                    : 1.055 * Math.pow(linear, 1 / 2.4) - .055));
         }
     }
 
@@ -40,7 +41,9 @@ public final class TerrainTileStage {
         int[] resolved = new int[edge * edge];
         int[] fields = new int[edge * edge];
         int[] transition = key.level() <= 4 ? new int[edge * edge] : null;
-        FieldGrid water = key.level() < 6 ? new FieldGrid(projection, x0, z0, edge, step, 6, TerrainTileStage::waterFields, false, current) : null;
+        FieldGrid water = key.level() < 6
+                ? new FieldGrid(projection, x0, z0, edge, step, 6, TerrainTileStage::waterFields, false, current)
+                : null;
         FieldGrid worldCoverage = null;
         boolean hasWorld = false;
         long area = (long) step * step;
@@ -81,11 +84,15 @@ public final class TerrainTileStage {
             int size = edge + 4;
             int rx0 = x0 - 2 * step;
             int rz0 = z0 - 2 * step;
-            int[] biomeFine = key.level() <= 2 ? reduceNative(projection, rx0, rz0, size, step,
-                    false, biome, null, null, current) : null;
+            int[] biomeFine = key.level() <= 2
+                    ? reduceNative(projection, rx0, rz0, size, step,
+                            false, biome, null, null, current)
+                    : null;
             if (hasWorld) {
-                int[] worldFine = key.level() <= 2 ? reduceNative(projection, rx0, rz0, size, step,
-                        true, resolved, fields, biome, current) : null;
+                int[] worldFine = key.level() <= 2
+                        ? reduceNative(projection, rx0, rz0, size, step,
+                                true, resolved, fields, biome, current)
+                        : null;
                 for (int z = 0; z < edge; z++) {
                     if ((z & 7) == 0 && !current.getAsBoolean()) throw new CancellationException();
                     for (int x = 0; x < edge; x++) {
@@ -110,9 +117,7 @@ public final class TerrainTileStage {
     }
 
     // Pack the first ID plus one (257 for mixed families), coverage counts and light statistics.
-    private static int[] reduceNative(TerrainProjection projection, int rx0, int rz0, int size, int step,
-                                      boolean world, int[] colors, int[] fields, int[] biome,
-                                      BooleanSupplier current) throws IOException {
+    private static int[] reduceNative(TerrainProjection projection, int rx0, int rz0, int size, int step, boolean world, int[] colors, int[] fields, int[] biome, BooleanSupplier current) throws IOException {
         int fineEdge = size * step;
         int cx0 = rx0 >> 4;
         int cz0 = rz0 >> 4;
@@ -217,8 +222,7 @@ public final class TerrainTileStage {
         };
     }
 
-    private static int transition(CellGrid cells, int[] world, int[] biome, int size,
-                                  int x0, int z0, int x, int z, int step, int feather) {
+    private static int transition(CellGrid cells, int[] world, int[] biome, int size, int x0, int z0, int x, int z, int step, int feather) {
         int worldX = x0 + x * step;
         int worldZ = z0 + z * step;
         int descriptor = cells.descriptor(worldX, worldZ);
@@ -288,8 +292,7 @@ public final class TerrainTileStage {
         private final Cell[] cells;
         private int[] descriptors;
 
-        CellGrid(TerrainProjection projection, int x, int z, int edge, int step, int level,
-                 BooleanSupplier current) throws IOException {
+        CellGrid(TerrainProjection projection, int x, int z, int edge, int step, int level, BooleanSupplier current) throws IOException {
             this.level = level;
             x0 = (x - 2 * step) >> level;
             z0 = (z - 2 * step) >> level;
@@ -355,8 +358,7 @@ public final class TerrainTileStage {
         private final int spacing;
         private final int scale;
 
-        FieldGrid(TerrainProjection projection, int x0, int z0, int edge, int step, int level,
-                  java.util.function.ToIntFunction<Cell> field, boolean blur, BooleanSupplier current) throws IOException {
+        FieldGrid(TerrainProjection projection, int x0, int z0, int edge, int step, int level, java.util.function.ToIntFunction<Cell> field, boolean blur, BooleanSupplier current) throws IOException {
             spacing = 1 << level;
             scale = spacing * 2;
             minX = Math.floorDiv(2 * x0 + step - spacing, scale);

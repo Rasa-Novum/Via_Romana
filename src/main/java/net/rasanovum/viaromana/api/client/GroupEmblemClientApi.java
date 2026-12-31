@@ -10,8 +10,7 @@ import org.jetbrains.annotations.Nullable;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public final class GroupEmblemClientApi {
-    public static final ResourceLocation DEFAULT_TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/screens/marker_town.png");
+    public static final ResourceLocation DEFAULT_TEXTURE = RegistryCompat.getLocation("via_romana:textures/screens/marker_town.png");
 
     public record Dimensions(int width, int height) {}
 

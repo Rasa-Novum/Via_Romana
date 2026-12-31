@@ -35,24 +35,15 @@ public record GroupMutationC2S(
         @Nullable Governance governance,
         boolean updateCapital,
         @Nullable BlockPos capital) implements RosettaPacket {
-    public enum Operation { CREATE, UPDATE, REPARENT, DISSOLVE }
+    public enum Operation {
+        CREATE, UPDATE, REPARENT, DISSOLVE
+    }
 
-    public static GroupMutationC2S create(
-            UUID proposedId,
-            @Nullable UUID parentId,
-            String name,
-            @Nullable GroupEmblem emblem,
-            @Nullable Governance governance) {
+    public static GroupMutationC2S create(UUID proposedId, @Nullable UUID parentId, String name, @Nullable GroupEmblem emblem, @Nullable Governance governance) {
         return new GroupMutationC2S(Operation.CREATE, proposedId, parentId, name, emblem, governance, false, null);
     }
 
-    public static GroupMutationC2S update(
-            UUID groupId,
-            String name,
-            GroupEmblem emblem,
-            Governance governance,
-            boolean updateCapital,
-            @Nullable BlockPos capital) {
+    public static GroupMutationC2S update(UUID groupId, String name, GroupEmblem emblem, Governance governance, boolean updateCapital, @Nullable BlockPos capital) {
         return new GroupMutationC2S(Operation.UPDATE, groupId, null, name, emblem, governance, updateCapital, capital);
     }
 
@@ -161,18 +152,12 @@ public record GroupMutationC2S(
         if (key != null) {
             return DestinationIcon.values().stream().anyMatch(icon -> icon.key().equals(key))
                     || (SyncedPngChannel.GROUP_EMBLEMS.isKey(key)
-                    && ResourceCompat.hasResource(level.getServer().getResourceManager(), key));
+                            && ResourceCompat.hasResource(level.getServer().getResourceManager(), key));
         }
         return GroupEmblem.extractFromPlayer(player).stream().anyMatch(item -> emblem.equals(item.emblem()));
     }
 
-    private static boolean checkAllowed(
-            ServerLevel level,
-            ServerPlayer player,
-            GroupRegistry registry,
-            Action action,
-            @Nullable Group target,
-            @Nullable Group newParent) {
+    private static boolean checkAllowed(ServerLevel level, ServerPlayer player, GroupRegistry registry, Action action, @Nullable Group target, @Nullable Group newParent) {
         GroupPermissions.Decision decision = GroupPermissions.check(level, player, registry, action, target, newParent);
         if (!decision.allowed()) {
             Component reason = decision.reason();

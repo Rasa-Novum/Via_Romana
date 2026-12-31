@@ -25,7 +25,11 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
+//? if >=26.4 {
+/*import net.minecraft.util.context.ContextMap;
+*///?} else {
 import net.minecraft.world.level.biome.BiomeManager;
+//?}
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.block.Block;
@@ -39,7 +43,6 @@ import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.ProtoChunk;
-import net.minecraft.world.level.chunk.UpgradeData;
 //? if >1.20.1 {
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 //?} else {
@@ -289,9 +292,8 @@ public final class BiomeProfiler {
             ProtoChunk[] chunks = new ProtoChunk[SWATCH_CHUNKS * SWATCH_CHUNKS];
             for (int cz = 0; cz < SWATCH_CHUNKS; cz++) {
                 for (int cx = 0; cx < SWATCH_CHUNKS; cx++) {
-                    ProtoChunk chunk = createTerrainCanvas(level, noiseGen, new ChunkPos(cx, cz), platformHeight,
+                    ProtoChunk chunk = createTerrainCanvas(level, noiseGen, new ChunkPos(cx, cz), holder, platformHeight,
                             seaLevel, isAquatic);
-                    applySurfaceRules(level, noiseGen, chunk, holder, seaLevel);
                     Heightmap.primeHeightmaps(chunk, Set.of(Heightmap.Types.WORLD_SURFACE_WG,
                             Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.OCEAN_FLOOR_WG));
                     chunks[cz * SWATCH_CHUNKS + cx] = chunk;
@@ -555,12 +557,12 @@ public final class BiomeProfiler {
     }
 
     private static ProtoChunk createTerrainCanvas(ServerLevel level, NoiseBasedChunkGenerator noiseGen,
-            ChunkPos chunkPos, int platformHeight, int seaLevel, boolean isAquatic) {
-        //? if >=26.1 {
-        /*ProtoChunk chunk = new ProtoChunk(chunkPos, UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
+            ChunkPos chunkPos, Holder<Biome> biome, int platformHeight, int seaLevel, boolean isAquatic) {
+        ProtoChunk chunk = BiomeCompat.createProtoChunk(level, chunkPos);
+        //? if >=26.4 {
+        /*fillTerrainCanvas(chunk, biome, platformHeight, isAquatic, BiomeCompat.generatorSettings(noiseGen),
+                level.getChunkSource().randomState());
         *///?} else {
-        ProtoChunk chunk = new ProtoChunk(chunkPos, UpgradeData.EMPTY, level, BiomeCompat.registry(level), null);
-        //?}
         BlockState defaultBlock = BiomeCompat.generatorSettings(noiseGen).defaultBlock();
         BlockState defaultFluid = BiomeCompat.generatorSettings(noiseGen).defaultFluid();
         LevelChunkSection[] sections = chunk.getSections();
@@ -596,9 +598,28 @@ public final class BiomeProfiler {
             }
         }
 
+        applySurfaceRules(level, noiseGen, chunk, biome, seaLevel);
+        //?}
         return chunk;
     }
 
+    //? if >=26.4 {
+    /*// Material rules select solid blocks during chunk filling.
+    static void fillTerrainCanvas(ProtoChunk chunk, Holder<Biome> biome, int platformHeight, boolean isAquatic,
+            NoiseGeneratorSettings settings, RandomState randomState) {
+        ChunkPos chunkPos = chunk.getPos();
+        chunk.fillBiomes((x, y, z) -> biome);
+        chunk.setPersistedStatus(ChunkStatus.BIOMES);
+        var volume = new DensityVolume(16, chunk.getHeight(), 16, chunkPos.getMinBlockX(), chunk.getMinY(), chunkPos.getMinBlockZ());
+        var platform = DensityFunctions.yClampedGradient(platformHeight, platformHeight + 1, 1f, -1f);
+        var fluid = new Aquifer.FluidStatus(isAquatic ? settings.seaLevel() + 1 : platformHeight, settings.defaultFluid());
+        try (var noise = new NoiseChunk(randomState, volume, ContextMap.EMPTY, platform, null, (x, y, z) -> fluid)) {
+            var terrain = new ChunkTerrainBuilder(randomState, noise.cachingSamplers(), noise.volumeWithBlocks(),
+                    settings.materialRule().value(), chunk, Set.of(biome));
+            terrain.fillChunk(chunk, noise, null);
+        }
+    }
+    *///?} else {
     private static void applySurfaceRules(ServerLevel level, NoiseBasedChunkGenerator generator, ProtoChunk chunk,
             Holder<Biome> biome, int seaLevel) {
         var settings = BiomeCompat.generatorSettings(generator);
@@ -642,6 +663,7 @@ public final class BiomeProfiler {
         //?}
         //?}
     }
+    //?}
 
     private static void simulateVegetation(GhostGenLevel canvas, ChunkGenerator generator, Holder<Biome> biomeHolder) {
         //? if <1.19 {
@@ -834,7 +856,12 @@ public final class BiomeProfiler {
         }
 
         @Override public Holder<Biome> getBiome(BlockPos pos) { return fixedBiome; }
+        //? if >=26.4 {
+        /*@Override public Holder<Biome> getBiome(int x, int y, int z) { return fixedBiome; }
+        @Override public Holder<Biome> getUncachedBiome(int x, int y, int z) { return fixedBiome; }
+        *///?} else {
         @Override public Holder<Biome> getUncachedNoiseBiome(int i, int j, int k) { return fixedBiome; }
+        //?}
         @Override public @Nullable BlockEntity getBlockEntity(BlockPos pos) { return null; }
         @Override public boolean isClientSide() { return false; }
         @Override public int getSeaLevel() { return serverLevel.getSeaLevel(); }
@@ -848,6 +875,7 @@ public final class BiomeProfiler {
         @Override public DifficultyInstance getCurrentDifficultyAt(BlockPos pos) { return null; }
         @Override public @Nullable MinecraftServer getServer() { return serverLevel.getServer(); }
         @Override public int getSkyDarken() { return 0; }
+        //? if <26.4
         @Override public BiomeManager getBiomeManager() { return null; }
         //? if >=26.1 {
         /*@Override public int getMinY() { return serverLevel.getMinY(); }

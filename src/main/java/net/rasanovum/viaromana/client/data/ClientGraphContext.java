@@ -1,7 +1,9 @@
 package net.rasanovum.viaromana.client.data;
 
 import java.util.*;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -16,42 +18,121 @@ import net.rasanovum.cartography.map.MapArea;
 import net.rasanovum.cartography.map.storage.ClientMapManager;
 import net.rasanovum.cartography.util.PerformanceEvent;
 import net.rasanovum.nexus.GraphChange;
-import net.rasanovum.rosetta.loaders.Platform;
+import net.rasanovum.viaromana.ViaRomana;
+import net.rasanovum.viaromana.ViaRomanaConfig;
+import net.rasanovum.viaromana.api.client.MapStyleApi;
 import net.rasanovum.viaromana.api.group.Group;
 import net.rasanovum.viaromana.client.HudMessageManager;
 import net.rasanovum.viaromana.client.map.ClientMapGraphAdapter;
 import net.rasanovum.viaromana.client.map.ClientMapGraphAdapter.Network;
-import net.rasanovum.viaromana.client.map.MapNodeInfo;
 import net.rasanovum.viaromana.client.map.MapScope;
-import net.rasanovum.viaromana.client.map.MapScope.MapElement;
 import net.rasanovum.viaromana.client.map.PathMapStyle;
-import net.rasanovum.viaromana.client.map.ViaRomapaOverlay;
 import net.rasanovum.viaromana.group.GroupRegistry;
 import net.rasanovum.viaromana.group.GroupStore;
 import net.rasanovum.viaromana.map.PathMapBounds;
 import net.rasanovum.viaromana.path.PathGraph;
-import net.rasanovum.viaromana.path.DestinationIcon;
 import net.rasanovum.viaromana.path.PathNetwork;
 import net.rasanovum.viaromana.path.ScopeNetwork;
 
 public class ClientGraphContext {
     private static final ClientGraphContext INSTANCE = new ClientGraphContext();
 
-    public static ClientGraphContext getInstance() {
-        return INSTANCE;
+    public static ClientGraphContext getInstance() { return INSTANCE; }
+
+    public View view(UUID scopeId, BlockPos source) {
+        return new View(scopeId, source);
+    }
+
+    public final class View implements AutoCloseable {
+        private final UUID scopeId;
+        private final BlockPos source;
+        private MapScope scope;
+        private MapScene scene;
+        private long topologyRevision = -1;
+        private long groupRevision = -1;
+        private CachedScope prepared;
+        CompletableFuture<MapScene> sceneRequest;
+        long retrySceneAt;
+
+        private View(UUID scopeId, BlockPos source) {
+            this.scopeId = scopeId;
+            this.source = source;
+        }
+
+        public BlockPos source() { return source; }
+        public MapScope scope() { return scope; }
+        public MapScene scene() { return scene; }
+
+        /** The observer may run on the scene worker. */
+        public void whenScenePrepared(Runnable observer) {
+            if (sceneRequest != null) sceneRequest.thenRun(observer);
+        }
+
+        public boolean refreshScope(Predicate<BlockPos> includesDestination) {
+            boolean changed = topologyRevision != PathNetwork.TYPE.revision() || groupRevision != GroupStore.clientRevision();
+            if (changed) {
+                scope = getMapScope(scopeId, includesDestination, source).orElse(null);
+                if (scope == null) return false;
+                topologyRevision = PathNetwork.TYPE.revision();
+                groupRevision = GroupStore.clientRevision();
+            }
+            if (retrySceneAt != 0) {
+                if (scopes.get(scopeId) == prepared && System.nanoTime() - retrySceneAt < 0) return true;
+                retrySceneAt = 0;
+                prepared = null;
+            }
+            if (changed || prepared == null) refreshScene();
+            if (sceneRequest != null && sceneRequest.isDone()) consumeScene();
+            return scope != null;
+        }
+
+        private void refreshScene() {
+            CachedScope next = preparedScope(scopeId);
+            if (next == prepared) return;
+            prepared = next;
+            if (sceneRequest != null) sceneRequest.cancel(false);
+            sceneRequest = requestMapScene(scopeId, source);
+        }
+
+        private void consumeScene() {
+            try {
+                scene = sceneRequest.getNow(null);
+            } catch (CancellationException | CompletionException error) {
+                retrySceneAt = System.nanoTime() + 1_000_000_000L;
+                if (error instanceof CancellationException || error.getCause() instanceof CancellationException) return;
+                ViaRomana.LOGGER.error("Failed to load map for scope {}", scopeId, error);
+            } finally {
+                sceneRequest = null;
+            }
+        }
+
+        @Override
+        public void close() {
+            if (sceneRequest != null) sceneRequest.cancel(false);
+            sceneRequest = null;
+            retrySceneAt = 0;
+            prepared = null;
+            scene = null;
+            scope = null;
+            topologyRevision = groupRevision = -1;
+        }
     }
 
     private static final class CachedScope {
-        final Map<BlockPos, MapNodeInfo> nodes;
+        final int nodeCount;
+        final Map<BlockPos, Set<BlockPos>> dashes;
         final CompletableFuture<Network> network;
+        boolean styleDirty;
         BlockPos source;
         CompletableFuture<MapScene> scene;
 
-        CachedScope(Map<BlockPos, MapNodeInfo> nodes) {
-            this.nodes = nodes;
+        CachedScope(ScopeNetwork scope, PathGraph graph, Map<BlockPos, Set<BlockPos>> dashes) {
+            nodeCount = scope.nodes().size();
+            this.dashes = dashes;
+            var prepare = ClientMapGraphAdapter.capture(scope, graph, dashes);
             network = CompletableFuture.supplyAsync(() -> {
                 try (PerformanceEvent event = PerformanceEvent.start("map.network preparation")) {
-                    return Network.prepare(nodes);
+                    return prepare.get();
                 }
             }, ClientMapManager.getInstance().mapSceneExecutor());
         }
@@ -64,6 +145,7 @@ public class ClientGraphContext {
 
     private final PathGraph graph = PathNetwork.TYPE.client();
     private Deque<UUID> warmup = new ArrayDeque<>();
+    private boolean terrainWarmupPending;
     private final Map<UUID, CachedScope> scopes = new HashMap<>();
     private final Map<UUID, MapArea> areas = new HashMap<>();
     public static final MapViewportConfig WARMUP_CONFIG = MapViewportConfig.fitted(PathMapStyle.PARCHMENT_BACKGROUND);
@@ -71,13 +153,20 @@ public class ClientGraphContext {
 
     private CachedScope preparedScope(UUID scopeId) {
         CachedScope cached = scopes.get(scopeId);
-        if (cached != null && !cached.network.isCompletedExceptionally()) return cached;
-        CachedScope next = new CachedScope(ClientMapGraphAdapter.networkNodes(graph.getScope(scopeId).orElseThrow(), graph));
-        scopes.put(scopeId, next);
-        next.network.whenComplete((network, error) -> {
-            if (error != null) Minecraft.getInstance().execute(() -> scopes.remove(scopeId, next));
-        });
-        return next;
+        boolean reusable = cached != null && !cached.network.isCompletedExceptionally();
+        if (reusable && !cached.styleDirty) return cached;
+        try (PerformanceEvent event = PerformanceEvent.start("map.network capture")) {
+            ScopeNetwork scope = graph.getScope(scopeId).orElseThrow();
+            var dashes = ClientMapGraphAdapter.captureDashes(scope, graph);
+            if (reusable && dashes.equals(cached.dashes)) {
+                cached.styleDirty = false;
+                return cached;
+            }
+            if (cached != null) cached.cancel();
+            CachedScope next = new CachedScope(scope, graph, dashes);
+            scopes.put(scopeId, next);
+            return next;
+        }
     }
 
     /** Capture on the client thread before handing immutable data to the worker. */
@@ -85,83 +174,105 @@ public class ClientGraphContext {
         return preparedScope(scopeId).network;
     }
 
+    public void prefetchMapScene(UUID scope, BlockPos source) {
+        sharedMapScene(scope, source);
+    }
+
     /** Give each screen a cancellable copy so closing it leaves shared work intact. */
     public CompletableFuture<MapScene> requestMapScene(UUID scope, BlockPos source) {
+        return sharedMapScene(scope, source).copy();
+    }
+
+    private CompletableFuture<MapScene> sharedMapScene(UUID scope, BlockPos source) {
         MapArea bounds = getMapAreaMetadata(scope);
         if (bounds == null) return CompletableFuture.completedFuture(null);
         CachedScope cached = preparedScope(scope);
         if (cached.scene == null || !Objects.equals(cached.source, source) || cached.scene.isCompletedExceptionally()) {
             cached.source = source;
-            boolean immediate = cached.network.isDone() && cached.nodes.size() <= SYNC_SCENE_MAX_NODES;
-            var scene = cached.network.thenApplyAsync(network -> {
+            boolean immediate = cached.network.isDone() && cached.nodeCount <= SYNC_SCENE_MAX_NODES;
+            boolean debug = ViaRomanaConfig.logging_enum == ViaRomanaConfig.LoggingEnum.DEBUG;
+            cached.scene = cached.network.thenApplyAsync(network -> {
                 try (PerformanceEvent event = PerformanceEvent.start("map.scene preparation")) {
-                    return network.scene(bounds, source);
+                    return network.scene(bounds, source, debug);
                 }
             }, immediate ? Runnable::run : ClientMapManager.getInstance().mapSceneExecutor());
-            cached.scene = scene;
-            scene.whenComplete((ready, error) -> {
-                if (error == null) return;
-                Minecraft.getInstance().execute(() -> {
-                    if (cached.scene == scene) cached.scene = null;
-                });
-            });
-            return scene.copy();
         }
-        return cached.scene.copy();
+        return cached.scene;
     }
 
     public MapArea getMapAreaMetadata(UUID scopeId) {
         ResourceKey<Level> currentDimension = PathNetwork.TYPE.clientDimension();
-        return currentDimension == null ? null : areas.computeIfAbsent(scopeId,
-                id -> graph.getScope(id).map(scope -> PathMapBounds.areaForScope(currentDimension, scope)).orElse(null));
+        return currentDimension == null
+                ? null
+                : areas.computeIfAbsent(scopeId,
+                        id -> graph.getScope(id).map(scope -> PathMapBounds.areaForScope(currentDimension, scope)).orElse(null));
     }
 
     private final ChartingSession charting = new ChartingSession();
     private ResourceKey<Level> dimension;
-    private TopologyChanges lastChanges = new TopologyChanges(Set.of(), Set.of(), false);
+    private long geometryRevision;
+    private TopologyChanges lastChanges = TopologyChanges.RESET;
 
-    public record TopologyChanges(Set<UUID> changedScopeIds, Set<UUID> deletedScopeIds, boolean fullClear) {}
+    public record TopologyChanges(Set<UUID> changedScopeIds, Set<UUID> deletedScopeIds, boolean fullClear, boolean geometryChanged) {
+        private static final TopologyChanges RESET = new TopologyChanges(Set.of(), Set.of(), true, true);
+    }
 
     private ClientGraphContext() {
         PathNetwork.TYPE.onClientChange(this::onGraphChange);
     }
 
-    public ChartingSession getCharting() {
-        return charting;
-    }
+    public ChartingSession getCharting() { return charting; }
 
     public boolean readyFor(ResourceKey<Level> currentDimension) {
         return currentDimension != null && currentDimension.equals(dimension)
                 && PathNetwork.TYPE.ready() && currentDimension.equals(PathNetwork.TYPE.clientDimension());
     }
 
+    public long geometryRevision() { return geometryRevision; }
+
     public TopologyChanges getTopologyChanges(long sinceRevision) {
-        if (sinceRevision != PathNetwork.TYPE.revision() - 1) {
-            Set<UUID> current = new HashSet<>();
-            graph.components().forEach(component -> current.add(component.id()));
-            return new TopologyChanges(Set.copyOf(current), Set.of(), true);
-        }
-        return lastChanges;
+        if (sinceRevision == PathNetwork.TYPE.revision() - 1) return lastChanges;
+        if (sinceRevision < geometryRevision) return TopologyChanges.RESET;
+        Set<UUID> current = new HashSet<>();
+        graph.components().forEach(component -> current.add(component.id()));
+        return new TopologyChanges(Set.copyOf(current), Set.of(), false, false);
     }
 
     private void onGraphChange(ResourceKey<Level> nextDimension, GraphChange change, boolean replaced) {
         boolean changedDimension = !Objects.equals(dimension, nextDimension);
         if (changedDimension) {
             if (dimension != null) MapSurface.clearScreenCache();
-            clearViaRomapaOverlay();
             if (charting.isActive() || charting.isPending()) {
                 charting.clear();
                 HudMessageManager.queueMessage("message.via_romana.cancel_path_dimension");
             }
         }
         dimension = nextDimension;
-        publishTopologyChanges(change, replaced || changedDimension);
-        if (replaced && dimension != null) {
-            var player = Minecraft.getInstance().player;
-            BlockPos origin = player == null ? BlockPos.ZERO : player.blockPosition();
-            graph.getRootScopes().stream()
-                    .sorted(Comparator.comparingDouble(scope -> distanceSquared(origin, scope.bounds())))
-                    .map(ScopeNetwork::id).forEach(warmup::add);
+        boolean fullClear = replaced || changedDimension;
+        publishTopologyChanges(change, fullClear);
+        if (fullClear) prewarm(replaced);
+        else if (change.topologyChanged()) terrainWarmupPending = true;
+    }
+
+    public void flushTerrainWarmup() {
+        if (!terrainWarmupPending) return;
+        terrainWarmupPending = false;
+        prewarm(false);
+    }
+
+    private void prewarm(boolean prepareNetworks) {
+        var player = Minecraft.getInstance().player;
+        BlockPos origin = player == null ? BlockPos.ZERO : player.blockPosition();
+        List<MapArea> ordered = dimension == null
+                ? List.of()
+                : graph.getRootScopes().stream()
+                        .sorted(Comparator.comparingDouble(scope -> distanceSquared(origin, scope.bounds())))
+                        .map(scope -> getMapAreaMetadata(scope.id()))
+                        .filter(Objects::nonNull)
+                        .toList();
+        MapRenderer.setWarmup(ordered, WARMUP_CONFIG, PathMapStyle::get);
+        if (prepareNetworks) {
+            for (MapArea area : ordered) warmup.add(area.id());
             warmNextScope(warmup);
         }
     }
@@ -176,8 +287,10 @@ public class ClientGraphContext {
         if (origin == null) return Map.of();
         Map<UUID, Double> distances = new HashMap<>();
         for (Group group : registry.all()) {
-            if (group.capital() != null) recordGroupDistance(distances, registry, group.id(), horizontalDistanceSqr(origin, group.capital()));
-            if (group.territory() != null) recordGroupDistance(distances, registry, group.id(), distanceSquared(origin, group.territory().bounds()));
+            if (group.capital() != null)
+                recordGroupDistance(distances, registry, group.id(), horizontalDistanceSqr(origin, group.capital()));
+            if (group.territory() != null)
+                recordGroupDistance(distances, registry, group.id(), distanceSquared(origin, group.territory().bounds()));
         }
         for (long packedSign : graph.records().keys(PathNetwork.DESTINATION, PathNetwork.SIGN)) {
             BlockPos signPos = BlockPos.of(packedSign);
@@ -211,34 +324,28 @@ public class ClientGraphContext {
         while (queue == warmup && !queue.isEmpty()) {
             UUID id = queue.removeFirst();
             if (scopes.containsKey(id) || graph.getScope(id).isEmpty()) continue;
-            CachedScope cached = preparedScope(id);
-            cached.network.whenCompleteAsync((network, error) -> warmNextScope(queue), Minecraft.getInstance());
+            prepareMapNetwork(id).whenCompleteAsync((network, error) -> warmNextScope(queue), Minecraft.getInstance());
             break;
         }
     }
 
     private void publishTopologyChanges(GraphChange change, boolean fullClear) {
+        boolean roads = fullClear || change.topologyChanged() || MapStyleApi.hasProviders();
+        if (roads) geometryRevision = PathNetwork.TYPE.revision();
         if (fullClear) {
             clearPreparedScopes();
-        } else if (change.topologyChanged()) {
+            lastChanges = TopologyChanges.RESET;
+            return;
+        }
+        lastChanges = new TopologyChanges(change.updatedScopeIds(), change.removedScopeIds(), false, roads);
+        if (change.topologyChanged()) {
             change.updatedScopeIds().forEach(this::invalidateScope);
             change.removedScopeIds().forEach(this::invalidateScope);
-        } else {
+        } else if (roads) {
             for (UUID scopeId : change.updatedScopeIds()) {
                 CachedScope cached = scopes.get(scopeId);
-                if (cached == null) continue;
-                var nodes = ClientMapGraphAdapter.networkNodes(graph.getScope(scopeId).orElseThrow(), graph);
-                if (!cached.nodes.equals(nodes) || cached.network.isCompletedExceptionally()) {
-                    scopes.remove(scopeId);
-                    cached.cancel();
-                }
+                if (cached != null) cached.styleDirty = true;
             }
-        }
-        lastChanges = new TopologyChanges(change.updatedScopeIds(), change.removedScopeIds(), fullClear);
-        if (fullClear || change.topologyChanged()) {
-            List<MapArea> warmupAreas = dimension == null ? List.of() : graph.getRootScopes().stream()
-                    .map(scope -> getMapAreaMetadata(scope.id())).filter(Objects::nonNull).toList();
-            MapRenderer.setWarmup(warmupAreas, WARMUP_CONFIG, PathMapStyle::get);
         }
     }
 
@@ -249,6 +356,7 @@ public class ClientGraphContext {
     }
 
     private void clearPreparedScopes() {
+        terrainWarmupPending = false;
         warmup = new ArrayDeque<>();
         var stale = List.copyOf(scopes.values());
         scopes.clear();
@@ -261,130 +369,19 @@ public class ClientGraphContext {
     }
 
     public Optional<MapScope> getMapScope(UUID scopeId, Predicate<BlockPos> includesDestination, BlockPos sourceNode) {
-        return graph.getScope(scopeId).map(scope -> buildMapScope(scope, includesDestination, sourceNode));
-    }
-
-    private MapScope buildMapScope(ScopeNetwork scope, Predicate<BlockPos> includesDestination, BlockPos sourceNode) {
-        Map<UUID, List<MapElement.DirectDestination>> membersByGroup = new HashMap<>();
-        Map<UUID, List<BlockPos>> extraOutlineByGroup = new HashMap<>();
-        Map<UUID, String> fallbackNames = new HashMap<>();
-        List<MapElement> elements = new ArrayList<>();
-        var player = Minecraft.getInstance().player;
-        UUID playerId = player == null ? null : player.getUUID();
-
-        for (long pos : scope.nodes()) {
-            var meta = graph.getDestination(pos).orElse(null);
-            if (meta == null) continue;
-            BlockPos position = BlockPos.of(pos);
-            var settings = meta.settings();
-            var group = settings.group();
-            if (settings.linkType().teleportTarget() && includesDestination.test(position)) {
-                MapElement.DirectDestination dest = new MapElement.DirectDestination(
-                        position, Objects.requireNonNullElse(settings.name(), "Unknown"),
-                        Objects.requireNonNullElse(settings.icon(), DestinationIcon.SIGNPOST),
-                        settings.linkType(), meta.privateOwner());
-                if (group == null) {
-                    elements.add(dest);
-                } else {
-                    if (group.name() != null) fallbackNames.put(group.id(), group.name());
-                    membersByGroup.computeIfAbsent(group.id(), k -> new ArrayList<>()).add(dest);
-                }
-            } else if (group != null && (playerId == null || meta.isAccessibleBy(playerId))
-                    && (position.equals(sourceNode) || !settings.linkType().teleportTarget())) {
-                extraOutlineByGroup.computeIfAbsent(group.id(), k -> new ArrayList<>()).add(position);
-            }
+        try (PerformanceEvent event = PerformanceEvent.start("map.scope projection")) {
+            var player = Minecraft.getInstance().player;
+            return graph.getScope(scopeId).map(scope -> MapScope.project(
+                    graph, scope, GroupStore.client(), player == null ? null : player.getUUID(), includesDestination, sourceNode));
         }
-
-        GroupRegistry registry = GroupStore.client();
-        Map<UUID, Group> activeGroups = new LinkedHashMap<>();
-        for (UUID groupId : membersByGroup.keySet()) {
-            List<Group> lineage = registry.lineage(groupId);
-            if (lineage.isEmpty()) {
-                activeGroups.putIfAbsent(groupId, Group.fallback(groupId, fallbackNames.get(groupId)));
-            } else {
-                lineage.forEach(group -> activeGroups.putIfAbsent(group.id(), group));
-            }
-        }
-
-        Map<UUID, List<BlockPos>> foldedExtras = new HashMap<>();
-        extraOutlineByGroup.forEach((groupId, positions) -> {
-            UUID target = activeGroups.containsKey(groupId) ? groupId : nearestActiveAncestor(groupId, activeGroups, registry);
-            if (target != null) foldedExtras.computeIfAbsent(target, k -> new ArrayList<>()).addAll(positions);
-        });
-
-        List<MapElement.Group> projectedRoots = new ArrayList<>();
-        for (Group group : activeGroups.values()) {
-            if (!activeGroups.containsKey(group.parentId())) {
-                projectedRoots.add(projectGroup(
-                        group, List.of(), activeGroups, registry, membersByGroup, foldedExtras, new ArrayList<>()));
-            }
-        }
-        projectedRoots.sort(Comparator.comparing(MapElement.Group::name, String.CASE_INSENSITIVE_ORDER));
-        elements.addAll(projectedRoots);
-
-        return new MapScope(scope.id(), scope.bounds(), List.copyOf(elements));
-    }
-
-    private static UUID nearestActiveAncestor(UUID groupId, Map<UUID, Group> activeGroups, GroupRegistry registry) {
-        List<Group> lineage = registry.lineage(groupId);
-        for (int i = lineage.size() - 1; i >= 0; i--) {
-            UUID ancestorId = lineage.get(i).id();
-            if (activeGroups.containsKey(ancestorId)) return ancestorId;
-        }
-        return null;
-    }
-
-    private static MapElement.Group projectGroup(
-            Group meta, List<String> parentLineage, Map<UUID, Group> activeGroups,
-            GroupRegistry registry, Map<UUID, List<MapElement.DirectDestination>> membersByGroup,
-            Map<UUID, List<BlockPos>> extraOutlineByGroup, List<Long> parentPositions) {
-        UUID groupId = meta.id();
-        List<String> lineage = new ArrayList<>(parentLineage);
-        lineage.add(meta.name());
-
-        List<Long> subtreePositions = new ArrayList<>();
-        List<MapElement.Group> projectedChildren = new ArrayList<>();
-        int totalDestinations = 0;
-        for (Group child : registry.children(groupId)) {
-            if (activeGroups.containsKey(child.id())) {
-                MapElement.Group projected = projectGroup(
-                        activeGroups.get(child.id()), lineage, activeGroups, registry,
-                        membersByGroup, extraOutlineByGroup, subtreePositions);
-                projectedChildren.add(projected);
-                totalDestinations += projected.totalDestinations();
-            }
-        }
-
-        List<MapElement.DirectDestination> directMembers = membersByGroup.getOrDefault(groupId, List.of());
-        totalDestinations += directMembers.size();
-        List<BlockPos> extras = extraOutlineByGroup.getOrDefault(groupId, List.of());
-        List<BlockPos> directOutline = new ArrayList<>(directMembers.size() + extras.size());
-        directMembers.forEach(member -> directOutline.add(member.position()));
-        directOutline.addAll(extras);
-        directOutline.forEach(pos -> subtreePositions.add(pos.asLong()));
-        parentPositions.addAll(subtreePositions);
-
-        BlockPos anchor = meta.capital() != null ? meta.capital() : ScopeNetwork.calculateCenter(subtreePositions);
-        BoundingBox bounds = ScopeNetwork.fromPacked(subtreePositions);
-        return new MapElement.Group(
-                meta.id(), meta.parentId(), meta.name(), meta.emblem(), anchor, bounds,
-                projectedChildren, directMembers, directOutline, totalDestinations,
-                meta.territory(), meta.resolveColor(), lineage);
     }
 
     public void clear() {
-        clearViaRomapaOverlay();
         charting.clear();
         clearPreparedScopes();
         MapRenderer.setWarmup(List.of(), WARMUP_CONFIG, PathMapStyle::get);
         MapSurface.clearScreenCache();
         dimension = null;
-        lastChanges = new TopologyChanges(Set.of(), Set.of(), true);
-    }
-
-    private static void clearViaRomapaOverlay() {
-        if (Platform.INSTANCE.isModLoaded("via_romapa")) {
-            ViaRomapaOverlay.clear();
-        }
+        lastChanges = TopologyChanges.RESET;
     }
 }

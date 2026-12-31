@@ -1,29 +1,30 @@
 # Cartography
 
-Terrain preparation, streaming and rendering for [all supported targets](../../README.md#development-targets). Requires Rosetta. Via Romana bundles the matching jar.
+Terrain streaming and rendering for [supported targets](../../README.md#supported-versions). Via Romana bundles Cartography and its dependency, Rosetta.
 
-`net.rasanovum.cartography:cartography-<target>:0.1.0` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishCartographyMavenArtifacts` / `:cartography:<target>:publishToMavenLocal`
+`net.rasanovum.cartography:cartography-<target>:0.1.1` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishCartographyMavenArtifacts` / `:cartography:<target>:publishToMavenLocal`
 
 ## Preparing terrain
 
-1. During common initialization, call `Cartography.configure(settings)` if you need custom sampling or storage. One settings object applies to all sources. Each dimension has one store.
-2. Register a `MapSource` with `TerrainStreamService.addSource(source)`. Use `MapSource.regions(policy)` for a per-player check or `MapSource.allPrepared()` for public terrain. `setSource` replaces every source.
-3. On the server thread, call `ServerMaps.prepare(level, areas)` with a collection of `MapCoverage` for biome terrain. Use `prepare(level, areas, detail, regenerateCoarse)` with `new MapDetail().addChunk(x, z)` for a selected chunk inside the coverage. The future tracks preparation. Let workers finish without blocking the server tick.
-4. To change sampling during play, call `Cartography.reload(server, settings)` on the server thread and request preparation again. Changing the storage namespace requires a new session.
+1. Call `TerrainStreamService.addSource(source)` during common setup. Use `MapSource.regions(policy)` for per-player access or `MapSource.allPrepared()` for public terrain. `setSource` replaces all sources.
+2. On the server thread, call `ServerMaps.prepare(level, areas)` with `MapCoverage` regions. For chunk detail, use `prepare(level, areas, new MapDetail().addChunk(x, z), regenerateCoarse)`. Never block a tick on the returned future.
 
-Any source can grant access to a whole region. Supply a monotonic `authorizationRevision(level)` covering all players, or return `-1` for dynamic checks. Revocation stops access through the stream but leaves downloaded bytes on disk.
+Any source can grant a whole region. Increment `authorizationRevision(level)` whenever any player's access changes, or return `-1` to check every time. Revocation stops streaming but leaves downloaded data on disk.
 
-The library handles connections, dimension changes, ticks, shader registration and shutdown. Applications supply their own areas and overlays. See the [terrain-only consumer](src/test/java/example/TerrainOnlyConsumer.java).
+`Cartography.configure(settings)` sets sampling and storage for all sources at startup. After `Cartography.reload(server, settings)` on the server thread, request preparation again. Changing the storage namespace requires a new session. See the [terrain example](src/test/java/example/TerrainOnlyConsumer.java).
 
 ## Client views
 
-- Create a `MapSurface` with `MapViewportConfig.fitted()`, `minimap(x, z, zoom)` or `embeddedCover(...)`. Call `setBounds` and render a `new MapScene(area)`. A style supplier can change the appearance without rebuilding terrain. Via Romana maps `display_all_blocks`, `map_refresh_interval` and `map_color_overrides` to `MapSettings` in the `via_romana` namespace.
-- Add layers with `addOverlay`. `render` shares the terrain clip and fade. `renderUnclipped` draws UI above it. Forward screen coordinates to `pan`, `scroll` and `click`. Clicks reach the last overlay first.
-- Call `suspend()` while hidden and `close()` when discarding an owned surface. Pair `MapSurface.acquireScreen(...)` with `releaseScreen()` for a cached screen. Views share tiles and decoded terrain, each with its own camera.
+Create a `MapSurface` with `MapViewportConfig.fitted()`, `minimap(x, z, zoom)` or `embeddedCover(...)`. Call `setBounds` and render `new MapScene(area)`. Surfaces share terrain and keep separate cameras.
+
+- `addOverlay` registers a layer. `render` shares the terrain clip and fade. `renderUnclipped` draws above it. Forward screen coordinates to `pan`, `scroll` and `click`. The last overlay gets clicks first.
+- `scene.revealedAt(progress).test(pos)` checks visibility at normalized progress. In overlays, use `context.renderer().revealedAt(context.progress())`.
+- `scene.paths().visit(wave, visitor)` passes each candidate segment and its endpoint waves to the visitor. Use `Float.POSITIVE_INFINITY` for all segments. `size()` counts segments and `maxWave()` gives the final wave.
+- `suspend()` pauses a hidden surface. `close()` releases an owned surface. Pair `MapSurface.acquireScreen(...)` with `releaseScreen()` for cached screens.
 
 ## Vector overlays
 
-Use world X/Z for persistent paths. This example draws a railway with a width between 2 and 7 GUI pixels.
+This railway uses world X/Z coordinates and stays 2 to 7 GUI pixels wide.
 
 ```java
 var route = MapVectorPath.builder().moveTo(100, 200)
@@ -34,13 +35,13 @@ var track = new MapVectorLayer(route, new MapVectorStyle(
                 MapVectorStyle.Pattern.rail(9, 2)), 0));
 ```
 
-Pass layers as the fifth `MapScene` argument or call `context.drawWorldVectors(List.of(track))` from an overlay. Use `drawScreenVectors` for GUI coordinates.
+Pass layers to `MapScene` or call `context.drawWorldVectors(List.of(track))`. `drawScreenVectors` uses GUI coordinates.
 
-Styles use straight ARGB and GUI-pixel pattern spacing. Call `withPixelated(false)` for smooth edges. Fills support simple convex and concave contours without holes or self-intersections. Panning reuses flattened geometry at the same scale.
+Styles use straight ARGB and GUI-pixel spacing. `withPixelated(false)` smooths edges. Fills accept simple contours without holes or self-intersections.
 
 ## Storage and budgets
 
-Server workers read Anvil data. The server thread samples live chunks and resolves world-dependent colours. `BiomeGpuBake` can resolve biome IDs on the GPU with a CPU fallback. `BiomeRaster` produces the terrain pixels.
+Workers read Anvil data. The server thread samples live chunks and resolves world-dependent colours.
 
 | Data | Location or limit |
 | --- | --- |
@@ -52,6 +53,6 @@ Server workers read Anvil data. The server thread samples live chunks and resolv
 | Pending client receives | 8 MiB |
 | Server read-ahead | 16 MiB shared |
 
-`TerrainProjection` and `TerrainTileStage` prepare authorized tiles on the worker. `TerrainAtlas` and `TerrainPageTable` manage GPU residency separately from disk, decoded RAM and network queues.
+The shared GPU atlas starts at two rows during warmup and doubles up to **Max Terrain Atlas Rows** (2-14, default 14). At 14 columns each row uses about 14.4 MiB. Old and new textures coexist during resize. Disconnecting releases the atlas.
 
-The `cartography` channel uses `map_manifest_v11_s2c`, `map_section_request_v2` and `map_section_v2`. Use matching client and server builds.
+Set `ClientMapManager.getInstance().tiles().setMaxRows(rows)` on join before publishing tiles. Smaller limits can reduce detail at wide zooms.

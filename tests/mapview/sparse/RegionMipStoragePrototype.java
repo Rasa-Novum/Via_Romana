@@ -31,8 +31,14 @@ final class RegionMipStoragePrototype {
         }
     }
     static void writeSum(DataOutputStream out, Sum s) throws IOException {
-        out.writeLong(s.known()); out.writeLong(s.r()); out.writeLong(s.g()); out.writeLong(s.b());
-        out.writeLong(s.water()); out.writeLong(s.observed()); out.writeLong(s.light()); out.writeLong(s.maxLight());
+        out.writeLong(s.known());
+        out.writeLong(s.r());
+        out.writeLong(s.g());
+        out.writeLong(s.b());
+        out.writeLong(s.water());
+        out.writeLong(s.observed());
+        out.writeLong(s.light());
+        out.writeLong(s.maxLight());
     }
     static Sum readSum(DataInputStream in) throws IOException {
         return new Sum(in.readLong(), in.readLong(), in.readLong(), in.readLong(),
@@ -57,7 +63,9 @@ final class RegionMipStoragePrototype {
             int[] display = new int[60];
             for (int i = 0; i < display.length; i++) display[i] = in.readInt();
             return new Root(biomeRevision, worldRevision, display, new Cell(readSum(in), readSum(in)));
-        } catch (IllegalArgumentException error) { throw new IOException("root sums", error); }
+        } catch (IllegalArgumentException error) {
+            throw new IOException("root sums", error);
+        }
     }
     static byte[] localBytes(RegionMipPrototype.Region region) {
         ByteBuffer buffer = ByteBuffer.allocate(LOCAL_BYTES);

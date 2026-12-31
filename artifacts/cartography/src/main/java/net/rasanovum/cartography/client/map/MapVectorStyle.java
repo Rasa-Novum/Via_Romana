@@ -12,7 +12,8 @@ public record MapVectorStyle(Stroke stroke, int fillArgb, boolean pixelated) {
     public record Width(double blocks, double minPx, double maxPx) {
         public Width {
             if (!Double.isFinite(blocks) || !Double.isFinite(minPx) || !Double.isFinite(maxPx)
-                    || blocks < 0 || minPx <= 0 || maxPx < minPx) throw new IllegalArgumentException("Invalid width");
+                    || blocks < 0 || minPx <= 0 || maxPx < minPx)
+                throw new IllegalArgumentException("Invalid width");
         }
 
         public static Width fixed(double px) { return new Width(0, px, px); }
@@ -26,13 +27,16 @@ public record MapVectorStyle(Stroke stroke, int fillArgb, boolean pixelated) {
         }
     }
 
-    public enum Mode { SOLID, DASHED, RAIL }
+    public enum Mode {
+        SOLID, DASHED, RAIL
+    }
 
     /** Duty gives the dash fraction or the ratio of tie width to spacing. */
     public record Pattern(Mode mode, double periodPx, double duty) {
         public Pattern {
             if (mode == null || !Double.isFinite(periodPx) || periodPx <= 0
-                    || !Double.isFinite(duty) || duty <= 0 || duty > 1) throw new IllegalArgumentException("Invalid pattern");
+                    || !Double.isFinite(duty) || duty <= 0 || duty > 1)
+                throw new IllegalArgumentException("Invalid pattern");
         }
 
         public static Pattern solid() { return new Pattern(Mode.SOLID, 1, 1); }

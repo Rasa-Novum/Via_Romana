@@ -26,8 +26,7 @@ public final class NetworkSyncPacket implements RosettaPacket {
     private final GraphReplica.Part<?> part;
     private final byte[] encodedPart;
 
-    private NetworkSyncPacket(ResourceLocation networkId, ResourceKey<Level> dimension, UUID session,
-                              GraphReplica.Part<?> part, byte[] encodedPart) {
+    private NetworkSyncPacket(ResourceLocation networkId, ResourceKey<Level> dimension, UUID session, GraphReplica.Part<?> part, byte[] encodedPart) {
         this.networkId = networkId;
         this.dimension = dimension;
         this.session = session;
@@ -56,8 +55,7 @@ public final class NetworkSyncPacket implements RosettaPacket {
         int bytes;
     }
 
-    static <N extends NetworkNode> List<PreparedPart> prepare(
-            ResourceLocation id, ResourceKey<Level> dimension, NetworkCodec<N> codec, List<GraphReplica.Part<N>> parts) {
+    static <N extends NetworkNode> List<PreparedPart> prepare(ResourceLocation id, ResourceKey<Level> dimension, NetworkCodec<N> codec, List<GraphReplica.Part<N>> parts) {
         if (parts.isEmpty()) return List.of();
         int header = PacketBuffers.encodedSize(MAX_BYTES, framing -> {
             framing.writeResourceLocation(id);
@@ -109,9 +107,7 @@ public final class NetworkSyncPacket implements RosettaPacket {
         });
     }
 
-    private static <N extends NetworkNode> void encodeSnapshot(
-            NetworkCodec<N> codec, GraphSnapshot<N> snapshot, FriendlyByteBuf scratch, int budget,
-            List<byte[]> output) {
+    private static <N extends NetworkNode> void encodeSnapshot(NetworkCodec<N> codec, GraphSnapshot<N> snapshot, FriendlyByteBuf scratch, int budget, List<byte[]> output) {
         long minimumBytes = UUID_BYTES + 1;
         for (GraphSnapshot.Entry<N> entry : snapshot.nodes()) {
             minimumBytes += 1 + (long) entry.connectionCount() * Long.BYTES;

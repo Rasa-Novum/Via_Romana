@@ -72,7 +72,8 @@ public final class MapVectorPath {
         double y1 = start.y;
         for (Segment segment : segments) {
             for (Point point : segment.firstControl == null
-                    ? List.of(segment.end) : List.of(segment.firstControl, segment.secondControl, segment.end)) {
+                    ? List.of(segment.end)
+                    : List.of(segment.firstControl, segment.secondControl, segment.end)) {
                 x0 = Math.min(x0, point.x);
                 y0 = Math.min(y0, point.y);
                 x1 = Math.max(x1, point.x);
@@ -124,8 +125,9 @@ public final class MapVectorPath {
         for (Segment segment : segments) {
             Point end = segment.end.scale(scale);
             if (segment.firstControl == null) append(samples, end);
-            else subdivide(samples, current, segment.firstControl.scale(scale), segment.secondControl.scale(scale),
-                    end, tolerancePx, 0);
+            else
+                subdivide(samples, current, segment.firstControl.scale(scale), segment.secondControl.scale(scale),
+                        end, tolerancePx, 0);
             current = end;
         }
         if (closed && samples.size() > 1 && current.distance(samples.get(0).point) <= 1e-8) {

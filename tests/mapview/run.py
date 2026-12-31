@@ -59,11 +59,11 @@ STUBS = {
             public static final Cartography LOGGER = new Cartography();
             public static MapSettings settings() { return MapSettings.DEFAULT; }
             public static void log(int level, String message, Object... values) {}
-            public static final java.util.List<Object[]> infoLogs = new java.util.ArrayList<>();
-            public void info(String message, Object... values) {
-                infoLogs.add(values);
+            public static final java.util.List<Object[]> debugLogs = new java.util.ArrayList<>();
+            public void info(String message, Object... values) {}
+            public void debug(String message, Object... values) {
+                debugLogs.add(values);
             }
-            public void debug(String message, Object... values) {}
             public void warn(String message, Object... values) {}
             public void error(String message, Throwable error) { throw new AssertionError(message, error); }
         }""",
@@ -211,6 +211,10 @@ screen_stubs = camera_stubs | {
         import net.minecraft.core.BlockPos;
         import net.rasanovum.cartography.client.map.*;
         import net.rasanovum.cartography.map.MapArea;
+        import net.rasanovum.cartography.map.TerrainScale;
+        import net.rasanovum.cartography.map.terrain.TerrainTile;
+        import net.minecraft.resources.ResourceKey;
+        import net.minecraft.world.level.Level;
         public class MapRenderer {
             record ViewState(MapCoordinateSystem camera, MapCoordinateSystem targetCamera,
                              MapViewport.EdgeCutout topCutout, MapViewport.EdgeCutout bottomCutout) {}
@@ -220,27 +224,48 @@ screen_stubs = camera_stubs | {
             static boolean inWorld = true;
             static boolean warmGpu(Minecraft minecraft) {
                 if (!shaderLoaded) return false;
+                ClientMapManager.getInstance().tiles().atlas().ensurePlanes();
                 gpuWarmups++;
                 return true;
             }
             static class Minecraft {
                 Object level = inWorld ? new Object() : null;
+                Object player = level;
                 static Minecraft getInstance() { return new Minecraft(); }
+                Minecraft getWindow() { return this; }
+                int getGuiScaledWidth() { return 800; }
+                int getScreenWidth() { return 1600; }
+                int getGuiScaledHeight() { return 600; }
             }
             static class ClientMapManager {
-                static ClientMapManager getInstance() { return new ClientMapManager(); }
-                boolean isWarmupReady() { return false; }
-                Tiles tiles() { return new Tiles(); }
+                static final ClientMapManager INSTANCE = new ClientMapManager();
+                static ClientMapManager getInstance() { return INSTANCE; }
+                final Tiles tiles = new Tiles();
+                boolean ready;
+                int checks;
+                boolean isWarmupReady() { checks++; return ready; }
+                ResourceKey<Level> dimension() { return new ResourceKey<>("overworld"); }
+                Tiles tiles() { return tiles; }
             }
-            static class Tiles { Atlas atlas() { return new Atlas(); } }
-            static class Atlas { void ensurePlanes() { atlasEnsures++; } }
-            """ + renderer_section("    private static List<MapArea> warmupAreas", "        if (warmupEpoch !=") + """
+            static class Tiles {
+                boolean done;
+                int areas;
+                Tiles atlas() { return this; }
+                void ensurePlanes() { atlasEnsures++; }
+                int warmupLimit() { return 2; }
+                void resetWarmup() { done = false; }
+                boolean warmupDone() { return done; }
+                void warm(Supplier<Set<TerrainTile.Key>> plan) { done = plan.get() != null; }
+                void addWarmupKeys(Set<TerrainTile.Key> keys, long x, long z, long x1, long z1, int level, int limit) {
+                    areas++;
+                    keys.add(TerrainTile.Key.at(x, z, level));
+                }
             }
+            """ + renderer_section("    private static List<MapArea> warmupAreas", "    private static MapScene warmupScene()") + """
             """ + renderer_section("    public static void clearCache()", "    public LightTint overlayTint") + """
             boolean isClosed;
             int suspends;
-            Object metadata, scene, composedPlane, nodesByWave, uploadedSelection;
-            Set<BlockPos> cachedRevealedNodes = new HashSet<>();
+            Object metadata, scene, composedPlane, uploadedSelection;
             MapRenderer pathOverlay = this, clearingMask = this;
             RunnableAudit audit = new RunnableAudit();
             static class RunnableAudit { void suspend() {} }
@@ -479,17 +504,31 @@ print("Map composite sampler bindings, packed terrain and lighting order passed"
 # Exercise the real manager and worker too, replacing only game topology/network integration.
 manager_stubs = dict(STUBS)
 manager_stubs.update({
-    "net/rasanovum/cartography/client/gui/TerrainAtlas.java": """package net.rasanovum.cartography.client.gui;
-        import java.util.BitSet;
-        import net.rasanovum.cartography.map.terrain.TerrainTile;
-        final class TerrainAtlas {
-            final int capacity; final BitSet slots = new BitSet();
-            TerrainAtlas(int capacity) { this.capacity = capacity; }
-            int capacity() { return capacity; }
-            int allocate() { int i=slots.nextClearBit(0); if(i>capacity)throw new AssertionError(); slots.set(i);return i; }
-            void free(int i) { if(i>=0)slots.clear(i); }
-            void upload(int i, TerrainTile.Pixels p, boolean observed) {}
-            void reset(boolean releaseTextures) { slots.clear(); }
+    "net/rasanovum/rosetta/client/render/GpuCompat.java": """package net.rasanovum.rosetta.client.render;
+        public class GpuCompat { public static int maxTextureSize() { return 8192; } }""",
+    "net/rasanovum/cartography/client/gui/MapRgbaTexture.java": """package net.rasanovum.cartography.client.gui;
+        import java.util.*;
+        final class MapRgbaTexture {
+            static int failCopy;
+            static int live;
+            final int width, height;
+            final Map<Integer, Integer> pixels = new HashMap<>();
+            boolean closed;
+            MapRgbaTexture(String name, int w, int h, boolean target) {
+                width = w;
+                height = h;
+                live++;
+            }
+            void copyTo(MapRgbaTexture next) {
+                assert !closed && width == next.width && height < next.height;
+                if (failCopy > 0 && --failCopy == 0) throw new IllegalStateException("injected copy failure");
+                next.pixels.putAll(pixels);
+            }
+            void upload(int x, int y, int w, int h, int[] data) {
+                assert !closed && x + w <= width && y + h <= height;
+                pixels.put(y * width + x, data[0]);
+            }
+            void close() { assert !closed; closed = true; live--; }
         }""",
     "net/rasanovum/cartography/Cartography.java": """package net.rasanovum.cartography;
         public class Cartography {
@@ -569,7 +608,7 @@ client_stubs["net/rasanovum/rosetta/util/RegistryCompat.java"] = """package net.
     }"""
 client_stubs.update({k: v for k, v in camera_stubs.items() if "GuiGraphics" in k or "GuiCompat" in k})
 run_suite(client_stubs, ["TerrainClientTest", "net.rasanovum.cartography.client.gui.TerrainCalibrationTest"], "client", real_region=True,
-          extra_sources=["map/storage/ClientMapManager.java", "client/gui/TerrainTileRegistry.java", "client/gui/TerrainPageTable.java",
+          extra_sources=["map/storage/ClientMapManager.java", "client/gui/TerrainAtlas.java", "client/gui/TerrainTileRegistry.java", "client/gui/TerrainPageTable.java",
                          "client/gui/MapView.java", "client/gui/MapSubplane.java", "client/gui/MapViewport.java",
                          "client/map/MapScene.java", "client/map/MapVectorPath.java", "client/map/MapVectorStyle.java", "client/map/MapVectorLayer.java", "client/map/MapVectorTriangulation.java"])
 
@@ -631,7 +670,7 @@ source_stubs.update({
             public static final Cartography LOGGER = new Cartography();
             public static MapSettings settings = MapSettings.DEFAULT;
             public static MinecraftServer server;
-            public void info(String message, Object... values) {}
+            public void debug(String message, Object... values) {}
             public void error(String message, String value) {}
             public void error(String message, int value) { throw new AssertionError(message); }
             public void error(String message, Throwable error) { throw new AssertionError(message, error); }

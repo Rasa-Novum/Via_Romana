@@ -61,6 +61,8 @@ public final class ChartingApi {
         orderedRules = RULES.ordered(Comparator.comparingInt(Rule::priority).reversed());
     }
 
+    public static boolean hasRules() { return !orderedRules.isEmpty(); }
+
     public static boolean supportsSurface(Level level, BlockPos pos) {
         return orderedRules.stream().anyMatch(rule -> rule.supportsSurface(level, pos));
     }

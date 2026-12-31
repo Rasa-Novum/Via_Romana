@@ -34,6 +34,7 @@ public final class ExternalMapOverlayBaker {
     }
 
     public void refresh(ExternalMapOverlayData data) {
+        if (data.networks().isEmpty() && data.deletedScopeIds().isEmpty()) return;
         generation++;
         data.deletedScopeIds().forEach(scopes::remove);
         data.networks().forEach(network -> scopes.compute(network.id(),
@@ -125,7 +126,8 @@ public final class ExternalMapOverlayBaker {
             NetworkOverlay network = scope.desired();
             PreparedPaths old = scope.applied();
             var segments = old != null && old.network().nodes().equals(network.nodes())
-                    ? old.segments() : PathRasterizer.buildStableSegments(network.nodes());
+                    ? old.segments()
+                    : PathRasterizer.buildStableSegments(network.nodes());
             paths.put(network.id(), segments);
             for (var segment : segments) {
                 ExternalMapPathTiles.forEachOccupiedTile(segment, tile -> {
@@ -159,7 +161,8 @@ public final class ExternalMapOverlayBaker {
                 Set<PathTile> changed = old == null ? new HashSet<>() : new HashSet<>(old.selected());
                 changed.removeAll(wanted);
                 changed.addAll(redraw);
-                var images = redraw.isEmpty() ? List.<ExternalMapPathTiles.BakedPathTile>of()
+                var images = redraw.isEmpty()
+                        ? List.<ExternalMapPathTiles.BakedPathTile>of()
                         : ExternalMapPathTiles.bakeTiles(segments, redraw);
                 baked.add(new Update(network, segments, wanted, changed, images, new HashSet<>()));
             }
@@ -171,7 +174,7 @@ public final class ExternalMapOverlayBaker {
     }
 
     private record PreparedPaths(NetworkOverlay network, List<PathRasterizer.Segment> segments,
-                                 Set<PathTile> selected, Set<PathTile> failedTiles) {}
+            Set<PathTile> selected, Set<PathTile> failedTiles) {}
 
     public record Update(NetworkOverlay network, List<PathRasterizer.Segment> segments,
             Set<PathTile> selected, Set<PathTile> changedTiles,

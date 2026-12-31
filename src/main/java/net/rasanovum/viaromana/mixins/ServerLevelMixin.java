@@ -19,10 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerLevel.class)
 public abstract class ServerLevelMixin {
-    @Inject(
-            method =
-                    "onBlockStateChange(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V",
-            at = @At("HEAD"))
+    @Inject(method = "onBlockStateChange(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V", at = @At("HEAD"))
     private void viaromana_onBlockStateChange(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
         if (oldState == newState) return;
 
@@ -38,8 +35,7 @@ public abstract class ServerLevelMixin {
     }
 
     @Unique
-    private void viaRomana$removeUnsupportedNodes(
-            ServerLevel world, BlockPos pos, BlockState oldState, BlockState newState) {
+    private void viaRomana$removeUnsupportedNodes(ServerLevel world, BlockPos pos, BlockState oldState, BlockState newState) {
         if (ViaRomanaConfig.path_quality_threshold <= 0
                 || !PathUtils.isBlockValidPath(oldState)
                 || PathUtils.isBlockValidPath(newState)) {

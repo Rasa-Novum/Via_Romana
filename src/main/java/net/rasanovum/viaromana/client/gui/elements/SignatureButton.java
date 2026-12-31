@@ -9,7 +9,6 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.rasanovum.viaromana.client.gui.GuiConstants;
 
-
 public class SignatureButton extends CompatButton {
     private final String playerName;
     private static final int LINE_HEIGHT = 1;

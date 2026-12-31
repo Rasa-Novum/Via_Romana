@@ -2,6 +2,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import net.minecraft.client.Minecraft;
+import net.rasanovum.cartography.client.gui.MapView;
 import net.rasanovum.cartography.map.*;
 import net.rasanovum.cartography.map.storage.*;
 import net.rasanovum.cartography.map.terrain.*;
@@ -54,7 +55,8 @@ public final class TerrainClientTest {
             for (var entry : request.entries()) {
                 if (entry.x() != 0 || entry.z() != 0) continue;
                 byte[] encoded = store.readSection(0, 0, entry.section(), entry.revision());
-                CLIENT.acceptSection(new MapSectionS2C(1, request.batch(), 0, 0, entry.section(), entry.revision(), encoded.length, 0, encoded));
+                CLIENT.acceptSection(
+                        new MapSectionS2C(1, request.batch(), 0, 0, entry.section(), entry.revision(), encoded.length, 0, encoded));
             }
             CLIENT.acceptSection(MapSectionS2C.finished(1, request.batch()));
             int beforeWorldBatch = RosettaNetwork.sent.size();
@@ -63,12 +65,14 @@ public final class TerrainClientTest {
                 return RosettaNetwork.sent.size() > beforeWorldBatch;
             });
             var worldRequest = (MapSectionRequestC2S) RosettaNetwork.sent.get(RosettaNetwork.sent.size() - 1);
-            assert worldRequest.entries().stream().anyMatch(e -> e.x() == 0 && e.z() == 0 && e.section() == TerrainSection.FIRST_WORLD_GROUP)
+            assert worldRequest.entries().stream()
+                    .anyMatch(e -> e.x() == 0 && e.z() == 0 && e.section() == TerrainSection.FIRST_WORLD_GROUP)
                     : "Background sync did not request missing world groups";
             for (var entry : worldRequest.entries()) {
                 if (entry.x() != 0 || entry.z() != 0) continue;
                 byte[] encoded = store.readSection(0, 0, entry.section(), entry.revision());
-                CLIENT.acceptSection(new MapSectionS2C(1, worldRequest.batch(), 0, 0, entry.section(), entry.revision(), encoded.length, 0, encoded));
+                CLIENT.acceptSection(
+                        new MapSectionS2C(1, worldRequest.batch(), 0, 0, entry.section(), entry.revision(), encoded.length, 0, encoded));
             }
             CLIENT.acceptSection(MapSectionS2C.finished(1, worldRequest.batch()));
             // Staging is queued behind acceptance on the same terrain worker.
@@ -91,7 +95,30 @@ public final class TerrainClientTest {
             until(() -> !CLIENT.isAuthorized(0, 0));
             var revoked = CLIENT.stage(key).get(5, TimeUnit.SECONDS);
             assert !revoked.populated() : "Revoked terrain was staged";
-            CLIENT.clear();
+            until(() -> {
+                CLIENT.tick();
+                return CLIENT.isWarmupReady();
+            });
+            try (var view = new MapView(); var other = new MapView()) {
+                var area = new MapArea(GAME.level.dimension(), 0, 0, 255, 255);
+                for (int i = 0; i < 2; i++) {
+                    view.show(area);
+                    view.update();
+                    CLIENT.tick();
+                    assert !CLIENT.isWarmupReady() : "Visible map did not pause warmup";
+                    view.suspend();
+                    until(() -> {
+                        CLIENT.tick();
+                        return CLIENT.isWarmupReady();
+                    });
+                }
+                view.show(area);
+                view.update();
+                other.show(area);
+                other.update();
+                CLIENT.clear();
+                assert !view.isVisible() && !other.isVisible();
+            }
         }
         System.out.println("TerrainClientTest passed: palette-independent manifest, pending delta, pull, warm aggregation, revocation");
     }

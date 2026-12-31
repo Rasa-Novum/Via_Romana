@@ -16,26 +16,34 @@ import net.rasanovum.nexus.minecraft.WalkPathPacket;
 import net.rasanovum.viaromana.group.GroupRegistry;
 import net.rasanovum.viaromana.api.group.Group;
 import net.rasanovum.viaromana.api.group.GroupEmblem;
+import net.rasanovum.viaromana.api.client.travel.DestinationPickerContext;
+import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationOption;
 import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationPresentationPayload;
 import net.rasanovum.viaromana.api.travel.RouteApi.RoutePlan;
 import net.rasanovum.viaromana.charting.ChartingService;
 import net.rasanovum.rosetta.network.PacketBuffers;
 import net.rasanovum.rosetta.network.PacketPages;
+import net.rasanovum.viaromana.network.packets.DestinationModeS2C;
 import net.rasanovum.viaromana.network.packets.DestinationResponseS2C;
+import net.rasanovum.viaromana.travel.TravelRegistry;
 import net.rasanovum.viaromana.network.packets.GroupSyncS2C;
-import net.rasanovum.viaromana.network.packets.PreProcessChunksC2S;
 
 public final class ReleaseSafetyTest {
     public static void run(Node node, DestinationMetadata destination) {
         privateRows(node, destination);
         diskComponentLimit();
         packetLimits();
+        destinationMode();
         groupLimits();
         RoutePlan quote = RoutePlan.deferred(123.5, () -> {
             throw new AssertionError("price preview resolved a node list");
         });
         require(!quote.isEmpty() && quote.distance() == 123.5);
-        System.out.println("ReleaseSafetyTest passed: privacy revocation, byte paging, walking and chart limits, deferred distance");
+        var option = DestinationOption.from(node, destination, quote, List.of());
+        require(option.position().equals(node.getBlockPos()) && option.distance() == 123.5);
+        require(option.name().equals(destination.settings().name()) && option.icon().equals(destination.settings().icon()));
+        System.out.println(
+                "ReleaseSafetyTest passed: privacy revocation, paged picker snapshots, discovery mode, walking and chart limits, deferred distance");
     }
 
     private static void privateRows(Node node, DestinationMetadata destination) {
@@ -47,7 +55,8 @@ public final class ReleaseSafetyTest {
         var hidden = snapshot.filterRecords(row -> PathNetwork.visibleRecords(row, other));
         require(hidden.nodes().get(0).records().isEmpty());
         var transaction = List.of(snapshot);
-        require(GraphSnapshot.filterRecords(transaction, row -> PathNetwork.visibleRecords(row, destination.privateOwner())) == transaction);
+        require(GraphSnapshot.filterRecords(transaction,
+                row -> PathNetwork.visibleRecords(row, destination.privateOwner())) == transaction);
         var filtered = GraphSnapshot.filterRecords(transaction, row -> PathNetwork.visibleRecords(row, other));
         require(filtered != transaction && filtered.getFirst().nodes().getFirst().records().isEmpty());
         require(!snapshot.nodes().getFirst().records().isEmpty());
@@ -76,13 +85,20 @@ public final class ReleaseSafetyTest {
         require(graph.components().size() == 65_537);
     }
 
+    private static void destinationMode() {
+        TravelRegistry.initBuiltIns();
+        var codec = new BufferCodec<DestinationModeS2C>((buffer, packet) -> packet.write(buffer), DestinationModeS2C::new);
+        require(codec.decode(codec.encode(new DestinationModeS2C(TravelRegistry.supportsLocalPicker()))).localPicker());
+        TravelRegistry.registerDestinationFilter(context -> false);
+        require(!codec.decode(codec.encode(new DestinationModeS2C(TravelRegistry.supportsLocalPicker()))).localPicker());
+    }
+
     private static void packetLimits() {
         var sample = new Node.NodeData(BlockPos.ZERO, 1, NodeType.TELEPORT);
         var shortPath = Collections.nCopies(1600, sample);
         var longPath = Collections.nCopies(1700, sample);
         require(NetworkEdits.fits(ChartingService.EDIT, Level.OVERWORLD, new ChartingService.Request(shortPath, List.of())));
         require(!NetworkEdits.fits(ChartingService.EDIT, Level.OVERWORLD, new ChartingService.Request(longPath, List.of())));
-        rejects(() -> PacketBuffers.encodedSize(65536, new PreProcessChunksC2S(longPath)::write));
         ResourceLocation id = ResourceLocation.parse("test:provider");
         rejects(() -> new WalkPathPacket(id, Collections.nCopies(65_537, BlockPos.ZERO), "", ""));
         var walk = new WalkPathPacket(id, Collections.nCopies(65_536, BlockPos.ZERO), "", "");
@@ -95,17 +111,23 @@ public final class ReleaseSafetyTest {
         require(DestinationResponseS2C.payloadBytes(payload) == 0);
         data.putByteArray("content", new byte[7000]);
         require(DestinationResponseS2C.payloadBytes(payload) > 0);
-        var entry = new DestinationResponseS2C.DestinationInfo(BlockPos.ZERO, "Town", 1, DestinationIcon.HOUSE, List.of(payload));
+        var payloads = new ArrayList<>(List.of(payload));
+        var entry = new DestinationOption(BlockPos.ZERO, "Town", 1, DestinationIcon.HOUSE, payloads);
+        payloads.clear();
+        require(entry.presentationPayloads().equals(List.of(payload)));
         var packets = DestinationResponseS2C.pages(Collections.nCopies(160, entry), null, BlockPos.ZERO, UUID.randomUUID());
         require(packets.size() == 3 && packets.getLast().last());
-        int count = 0;
+        List<DestinationOption> received = new ArrayList<>();
         var codec = new BufferCodec<DestinationResponseS2C>((buffer, packet) -> packet.write(buffer), DestinationResponseS2C::new);
         for (var packet : packets) {
             byte[] bytes = codec.encode(packet);
-            require(packet.offset() == count && bytes.length <= PacketPages.MAX_BYTES && packet.equals(codec.decode(bytes)));
-            count += packet.destinations().size();
+            var decoded = codec.decode(bytes);
+            require(packet.offset() == received.size() && bytes.length <= PacketPages.MAX_BYTES && packet.equals(decoded));
+            received.addAll(decoded.destinations());
         }
-        require(count == 160);
+        var picker = new DestinationPickerContext(received, null, BlockPos.ZERO, packets.getFirst().networkId());
+        received.clear();
+        require(picker.destinations().equals(Collections.nCopies(160, entry)));
     }
 
     private static void groupLimits() {

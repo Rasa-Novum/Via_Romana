@@ -56,8 +56,7 @@ public record GroupEmblem(ResourceLocation type, CompoundTag data) {
 
     private record ExtractorEntry(ResourceLocation id, int priority, ItemExtractor extractor) {}
 
-    private static final KeyedRegistry<ExtractorEntry> EXTRACTORS =
-            new KeyedRegistry<>("emblem item extractor", ExtractorEntry::id);
+    private static final KeyedRegistry<ExtractorEntry> EXTRACTORS = new KeyedRegistry<>("emblem item extractor", ExtractorEntry::id);
     private static volatile List<ExtractorEntry> orderedExtractors = List.of();
 
     public static final BufferCodec<GroupEmblem> CODEC = new BufferCodec<>(
@@ -188,8 +187,7 @@ public record GroupEmblem(ResourceLocation type, CompoundTag data) {
         return true;
     }
 
-    public static synchronized void registerItemExtractor(
-            ResourceLocation id, int priority, ItemExtractor extractor) {
+    public static synchronized void registerItemExtractor(ResourceLocation id, int priority, ItemExtractor extractor) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(extractor, "extractor");
         EXTRACTORS.register(new ExtractorEntry(id, priority, extractor));
@@ -207,8 +205,7 @@ public record GroupEmblem(ResourceLocation type, CompoundTag data) {
 
     public static List<ExtractedEmblem> extractFromPlayer(Player player) {
         Map<GroupEmblem, ExtractedEmblem> found = new LinkedHashMap<>();
-        scanInventory(player, (stack, emblem) ->
-                found.computeIfAbsent(emblem, key -> new ExtractedEmblem(stack.copy(), key)));
+        scanInventory(player, (stack, emblem) -> found.computeIfAbsent(emblem, key -> new ExtractedEmblem(stack.copy(), key)));
         return List.copyOf(found.values());
     }
 
@@ -222,8 +219,7 @@ public record GroupEmblem(ResourceLocation type, CompoundTag data) {
         }
     }
 
-    public static List<GroupEmblem> catalog(
-            @Nullable Player player, Iterable<ResourceLocation> iconKeys, @Nullable GroupEmblem selected) {
+    public static List<GroupEmblem> catalog(@Nullable Player player, Iterable<ResourceLocation> iconKeys, @Nullable GroupEmblem selected) {
         Set<GroupEmblem> ordered = new LinkedHashSet<>();
         ordered.add(defaultEmblem());
         scanInventory(player, (stack, emblem) -> ordered.add(emblem));

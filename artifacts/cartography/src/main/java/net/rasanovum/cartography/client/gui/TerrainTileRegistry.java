@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.rasanovum.cartography.Cartography;
 import net.rasanovum.cartography.map.storage.ClientMapManager;
@@ -23,6 +24,7 @@ public final class TerrainTileRegistry {
     private final Map<Key, Entry> entries = new LinkedHashMap<>();
     private final Set<Key> floor = new LinkedHashSet<>();
     private final Set<Key> recentOverview = new LinkedHashSet<>();
+    private Set<Key> warmup;
     private Set<Key> lastTarget = Set.of();
     private int lastLevel = -1;
     private long use;
@@ -37,10 +39,9 @@ public final class TerrainTileRegistry {
     private record Pending(TerrainTile.Pixels pixels, TerrainTile.Metadata metadata) {}
 
     private record SelectionQuery(long x0, long z0, long x1, long z1, int desired,
-                                  boolean opening, long[] explored, long[] destination, int destinationLevel,
-                                  long revision) {
-        boolean matches(long left, long top, long right, long bottom, int d, boolean open,
-                        long[] exp, long[] dest, int destLevel, long rev) {
+            boolean opening, long[] explored, long[] destination, int destinationLevel,
+            long revision) {
+        boolean matches(long left, long top, long right, long bottom, int d, boolean open, long[] exp, long[] dest, int destLevel, long rev) {
             return x0 == left && z0 == top && x1 == right && z1 == bottom
                     && desired == d && opening == open
                     && destinationLevel == destLevel && revision == rev
@@ -86,16 +87,14 @@ public final class TerrainTileRegistry {
         this(validated, stage, SLOTS);
     }
 
-    TerrainTileRegistry(BooleanSupplier validated, Function<Key, CompletableFuture<TerrainTile.Pixels>> stage,
-                        int slots) {
+    TerrainTileRegistry(BooleanSupplier validated, Function<Key, CompletableFuture<TerrainTile.Pixels>> stage, int slots) {
         this.validated = validated;
         this.stage = stage;
         atlas = new TerrainAtlas(slots);
         maxEntries = slots * 4;
     }
 
-    Selection select(long x0, long z0, long x1, long z1, int desired, long[] explored,
-                     long[] destination, int destinationLevel, boolean opening) {
+    Selection select(long x0, long z0, long x1, long z1, int desired, long[] explored, long[] destination, int destinationLevel, boolean opening) {
         if (!validated.getAsBoolean() || x0 >= x1 || z0 >= z1) return new Selection(List.of(), desired);
         if (stagingCount() == 0 && cachedQuery != null && cachedQuery.matches(x0, z0, x1, z1,
                 desired, opening, explored, destination, destinationLevel, revision)) {
@@ -148,7 +147,8 @@ public final class TerrainTileRegistry {
             // Give the next surface one selection to reuse a job before cancelling it.
             if (entry.used >= use - 1 || floor.contains(entry.key)
                     || local.contains(entry.key) || wanted.contains(entry.key)
-                    || ahead.contains(entry.key)) continue;
+                    || ahead.contains(entry.key))
+                continue;
             if (entry.work != null) entry.work.cancel(false);
             entry.discardPending();
         }
@@ -188,30 +188,35 @@ public final class TerrainTileRegistry {
         return result;
     }
 
-    void addWarmupKeys(Set<Key> out, long x0, long z0, long x1, long z1, int desired) {
+    void addWarmupKeys(Set<Key> out, long x0, long z0, long x1, long z1, int desired, int limit) {
         if (x0 >= x1 || z0 >= z1) return;
         int level = targetLevel(x0, z0, x1, z1, desired, OVERVIEW_TILES);
-        addKeys(out, x0, z0, x1, z1, level);
+        addKeys(out, x0, z0, x1, z1, level, limit);
     }
 
-    int warmupLimit() { return atlas.capacity() / 2; }
+    /** Configure on world join, before any tiles are published. */
+    public void setMaxRows(int rows) { atlas.setMaxRows(rows); }
 
-    boolean warm(Collection<Key> targets) {
-        if (!validated.getAsBoolean() || targets.isEmpty()) return true;
+    void resetWarmup() { warmup = null; }
+
+    boolean warmupDone() { return warmup != null && warmup.isEmpty(); }
+
+    void warm(Supplier<Set<Key>> plan) {
+        if (warmup == null) warmup = plan.get();
+        if (warmup == null || warmup.isEmpty()) return;
         publish(0, 1);
-        if (stagingCount() > 0) return false;
-        int limit = warmupLimit();
-        int ready = 0;
-        for (Key key : targets) {
-            if (ready >= limit) return true;
+        if (stagingCount() > 0) return;
+        var remaining = warmup.iterator();
+        while (remaining.hasNext()) {
+            Key key = remaining.next();
             if (complete(key)) {
-                ready++;
+                remaining.remove();
                 continue;
             }
             request(key, 1);
-            return stagingCount() == 0;
+            if (stagingCount() == 0) warmup.clear();
+            return;
         }
-        return true;
     }
 
     private List<Slice> partitionVisible(long x0, long z0, long x1, long z1, int target) {
@@ -236,10 +241,6 @@ public final class TerrainTileRegistry {
         return entry != null && (entry.metadata != null || entry.empty);
     }
 
-    static int targetLevel(long x0, long z0, long x1, long z1, int desired) {
-        return targetLevel(x0, z0, x1, z1, desired, SLOTS - 16);
-    }
-
     private static int targetLevel(long x0, long z0, long x1, long z1, int desired, int budget) {
         int target = Math.max(0, Math.min(TerrainTile.MAX_LEVEL, desired));
         while (target < TerrainTile.MAX_LEVEL && tileCount(x0, z0, x1, z1, target) > budget) target++;
@@ -253,10 +254,17 @@ public final class TerrainTileRegistry {
     }
 
     private static void addKeys(Set<Key> keys, long x0, long z0, long x1, long z1, int level) {
+        addKeys(keys, x0, z0, x1, z1, level, Integer.MAX_VALUE);
+    }
+
+    private static void addKeys(Set<Key> keys, long x0, long z0, long x1, long z1, int level, int limit) {
         Key first = Key.at(x0, z0, level);
         Key last = Key.at(x1 - 1, z1 - 1, level);
         for (int z = first.z(); z <= last.z(); z++) {
-            for (int x = first.x(); x <= last.x(); x++) keys.add(new Key(x, z, level));
+            for (int x = first.x(); x <= last.x(); x++) {
+                keys.add(new Key(x, z, level));
+                if (keys.size() >= limit) return;
+            }
         }
     }
 
@@ -368,12 +376,12 @@ public final class TerrainTileRegistry {
         return changed;
     }
 
-    private void partition(Key key, Entry fallback, long x0, long z0, long x1, long z1, int target,
-                           Set<Key> branches, List<Slice> out) {
+    private void partition(Key key, Entry fallback, long x0, long z0, long x1, long z1, int target, Set<Key> branches, List<Slice> out) {
         if (!key.intersects(x0, z0, x1, z1)) return;
         Entry entry = entries.get(key);
         if (entry != null && entry.ready()) fallback = entry;
-        if (key.level() > 0 && branches.contains(key) && (key.level() > target || fallback == null || fallback.key.level() > target && (entry == null || !entry.ready()))) {
+        if (key.level() > 0 && branches.contains(key)
+                && (key.level() > target || fallback == null || fallback.key.level() > target && (entry == null || !entry.ready()))) {
             for (int i = 0; i < 4; i++) partition(key.child(i), fallback, x0, z0, x1, z1, target, branches, out);
         } else if (fallback != null) {
             fallback.used = use;
@@ -427,7 +435,8 @@ public final class TerrainTileRegistry {
     }
 
     private void trim() {
-        while (entries.size() > maxEntries && evict(null, false)) {}
+        while (entries.size() > maxEntries && evict(null, false)) {
+        }
     }
 
     private boolean trimOne() {
@@ -523,6 +532,7 @@ public final class TerrainTileRegistry {
     TerrainAtlas atlas() { return atlas; }
 
     public void reset(boolean releaseTextures) {
+        resetWarmup();
         atlas.reset(releaseTextures);
         entries.clear();
         floor.clear();

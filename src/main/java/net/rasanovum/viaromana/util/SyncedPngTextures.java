@@ -70,7 +70,7 @@ public final class SyncedPngTextures {
             texture = ClientCompat.dynamicTexture(id.getPath(), image);
             image = null;
             TextureCompat.configure(texture, false, false);
-            manager.register(id, texture);
+            ClientCompat.registerTexture(manager, id, texture);
             return true;
         } catch (RuntimeException error) {
             if (texture != null) {

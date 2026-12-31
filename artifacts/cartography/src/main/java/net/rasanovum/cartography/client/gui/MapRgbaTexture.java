@@ -11,9 +11,12 @@ import java.util.concurrent.CompletableFuture;
 //? if <26.1 {
 import net.rasanovum.rosetta.client.render.LegacyRenderState;
 import com.mojang.blaze3d.platform.GlStateManager;
+import org.lwjgl.opengl.ARBCopyImage;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL30;
 //?} else {
 /*import com.mojang.blaze3d.systems.CommandEncoder;
 //? if >=26.3 {
@@ -82,7 +85,7 @@ public final class MapRgbaTexture implements AutoCloseable {
             target = GpuCompat.createTextureTarget(label, width, height, false);
         } else {
             stagingTexture = GpuCompat.createRgbaTexture(label, width, height,
-                    GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING);
+                    GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING);
             stagingView = RenderSystem.getDevice().createTextureView(stagingTexture);
         }
         *///?}
@@ -118,6 +121,39 @@ public final class MapRgbaTexture implements AutoCloseable {
             texture.close();
         }
         return next;
+    }
+
+    void copyTo(MapRgbaTexture destination) {
+        RenderSystem.assertOnRenderThread();
+        destination.checkRectangle(0, 0, width, height);
+        //? if <26.1 {
+        if (GL.getCapabilities().GL_ARB_copy_image) {
+            ARBCopyImage.glCopyImageSubData(stagingId, GL11.GL_TEXTURE_2D, 0, 0, 0, 0,
+                    destination.stagingId, GL11.GL_TEXTURE_2D, 0, 0, 0, 0, width, height, 1);
+            return;
+        }
+        preserveBinding(() -> {
+            int previous = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+            int framebuffer = GL30.glGenFramebuffers();
+            try {
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer);
+                GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+                        GL11.GL_TEXTURE_2D, stagingId, 0);
+                if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                    throw new IllegalStateException("Incomplete terrain atlas read framebuffer");
+                }
+                RenderSystem.bindTexture(destination.stagingId);
+                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+            } finally {
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previous);
+                GL30.glDeleteFramebuffers(framebuffer);
+            }
+        });
+        //?} else {
+        /*var encoder = RenderSystem.getDevice().createCommandEncoder();
+        encoder.copyTextureToTexture(stagingTexture, destination.stagingTexture, 0, 0, 0, 0, 0, width, height);
+        GpuCompat.submit(encoder);
+        *///?}
     }
 
     void checkRectangle(int x, int y, int w, int h) {

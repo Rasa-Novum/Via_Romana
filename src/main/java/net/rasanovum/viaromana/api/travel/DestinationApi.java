@@ -8,8 +8,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.rasanovum.viaromana.api.travel.RouteApi.RoutePlan;
-import net.rasanovum.viaromana.api.travel.RouteApi.RouteResolver;
 import net.rasanovum.viaromana.api.travel.TravelApi.TravelContext;
+import net.rasanovum.viaromana.path.DestinationIcon;
+import net.rasanovum.viaromana.path.DestinationMetadata;
 import net.rasanovum.viaromana.path.Node;
 import net.rasanovum.viaromana.path.PathGraph;
 import net.rasanovum.viaromana.path.ScopeNetwork;
@@ -24,13 +25,10 @@ public final class DestinationApi {
             Node sourceNode,
             Node destinationNode,
             ScopeNetwork network,
-            RouteResolver routeResolver) {
-        public RoutePlan route() {
-            return routeResolver.resolve();
-        }
-
+            DestinationMetadata metadata,
+            RoutePlan route) {
         public TravelContext toTravelContext(BlockPos sourceSignPos) {
-            return new TravelContext(player, level, graph, sourceSignPos, sourceNode, destinationNode, network, route(), null);
+            return new TravelContext(player, level, graph, sourceSignPos, sourceNode, destinationNode, network, route, null);
         }
     }
 
@@ -47,6 +45,23 @@ public final class DestinationApi {
     }
 
     public record DestinationPresentationPayload(ResourceLocation providerId, CompoundTag data) {}
+
+    public record DestinationOption(
+            BlockPos position,
+            String name,
+            double distance,
+            DestinationIcon icon,
+            List<DestinationPresentationPayload> presentationPayloads) {
+        public DestinationOption {
+            if (icon == null) icon = DestinationIcon.SIGNPOST;
+            presentationPayloads = List.copyOf(presentationPayloads);
+        }
+
+        public static DestinationOption from(Node target, DestinationMetadata metadata, RoutePlan route, List<DestinationPresentationPayload> payloads) {
+            var settings = metadata.settings();
+            return new DestinationOption(target.getBlockPos(), settings.name(), route.distance(), settings.icon(), payloads);
+        }
+    }
 
     public record DestinationRequestContext(
             ServerPlayer player,

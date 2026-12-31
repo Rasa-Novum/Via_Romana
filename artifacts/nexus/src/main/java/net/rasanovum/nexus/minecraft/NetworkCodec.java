@@ -14,7 +14,9 @@ public final class NetworkCodec<N extends NetworkNode> {
     private static final int VERSION = 1;
     private static final int MAX_DISK_COUNT = 4_000_000;
     private static final int MAX_WIRE_COUNT = 65_536;
-    private enum Format { WIRE, DISK, LEGACY }
+    private enum Format {
+        WIRE, DISK, LEGACY
+    }
 
     private final NetworkDefinition<N> definition;
     private final BufferCodec<List<N>> nodes;
@@ -32,8 +34,8 @@ public final class NetworkCodec<N extends NetworkNode> {
         if (!graph.available()) throw new IllegalStateException("Cannot save a disabled graph");
         var values = snapshots(graph, false);
         bounded(values.size(), MAX_DISK_COUNT);
-        tag.putByteArray("graph", PacketBuffers.encode(Integer.MAX_VALUE, buffer ->
-                PacketCollections.write(buffer, values, (buf, snapshot) -> writeSnapshot(buf, snapshot, Format.DISK))));
+        tag.putByteArray("graph", PacketBuffers.encode(Integer.MAX_VALUE,
+                buffer -> PacketCollections.write(buffer, values, (buf, snapshot) -> writeSnapshot(buf, snapshot, Format.DISK))));
         tag.putInt("graph_version", VERSION);
         return tag;
     }
@@ -87,8 +89,7 @@ public final class NetworkCodec<N extends NetworkNode> {
         }
     }
 
-    private <T> void writeColumn(FriendlyByteBuf buffer, List<GraphSnapshot.Entry<N>> entries,
-                                 RecordType<T> type, Format format) {
+    private <T> void writeColumn(FriendlyByteBuf buffer, List<GraphSnapshot.Entry<N>> entries, RecordType<T> type, Format format) {
         buffer.writeUtf(type.id(), 256);
         buffer.writeBoolean(type.palette());
         BufferCodec.Palette<T> palette = type.palette() ? new BufferCodec.Palette<>() : null;
@@ -119,8 +120,7 @@ public final class NetworkCodec<N extends NetworkNode> {
         }
     }
 
-    private static <T> void writeRecord(FriendlyByteBuf buffer, FriendlyByteBuf scratch,
-                                        RecordType.Codec<T> codec, T value) {
+    private static <T> void writeRecord(FriendlyByteBuf buffer, FriendlyByteBuf scratch, RecordType.Codec<T> codec, T value) {
         if (codec instanceof BufferCodec<T> bufferCodec) {
             scratch.clear();
             bufferCodec.write(scratch, value);

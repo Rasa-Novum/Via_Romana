@@ -21,15 +21,14 @@ import org.jetbrains.annotations.Nullable;
 public final class SyncedPngChannel {
     public record TextureEntry(ResourceLocation key, ResourceLocation texture, int width, int height) {}
 
-    public static final SyncedPngChannel GROUP_EMBLEMS =
-            new SyncedPngChannel("group_emblems", "group emblem", null, null);
+    public static final SyncedPngChannel GROUP_EMBLEMS = new SyncedPngChannel("group_emblems", "group emblem", null, null);
 
     private static final String EXTENSION = ".png";
     private static final int MAX_DIMENSION = 1024;
     private static final int MAX_BYTES = 64 * 1024;
     private static final int MAX_COUNT = 4096;
     private static final long MAX_TOTAL_BYTES = 32L * 1024 * 1024;
-    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    private static final byte[] PNG_SIGNATURE = { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
     private final ResourceLocation channelId;
     private final String folder;
@@ -39,11 +38,7 @@ public final class SyncedPngChannel {
     @Nullable
     private final Consumer<Map<ResourceLocation, ResourceLocation>> onClientReplaced;
 
-    public SyncedPngChannel(
-            String folder,
-            String label,
-            @Nullable Consumer<Map<ResourceLocation, ResourceLocation>> onServerLoaded,
-            @Nullable Consumer<Map<ResourceLocation, ResourceLocation>> onClientReplaced) {
+    public SyncedPngChannel(String folder, String label, @Nullable Consumer<Map<ResourceLocation, ResourceLocation>> onServerLoaded, @Nullable Consumer<Map<ResourceLocation, ResourceLocation>> onClientReplaced) {
         this.channelId = RegistryCompat.getLocation(ViaRomana.MODID, folder);
         this.folder = folder;
         this.label = label;
@@ -121,7 +116,8 @@ public final class SyncedPngChannel {
 
     static int pixelCount(byte[] bytes) {
         if (bytes == null || bytes.length < 33 || bytes.length > MAX_BYTES
-                || !Arrays.equals(bytes, 0, PNG_SIGNATURE.length, PNG_SIGNATURE, 0, PNG_SIGNATURE.length)) return 0;
+                || !Arrays.equals(bytes, 0, PNG_SIGNATURE.length, PNG_SIGNATURE, 0, PNG_SIGNATURE.length))
+            return 0;
         ByteBuffer header = ByteBuffer.wrap(bytes);
         if (header.getInt(8) != 13 || header.getInt(12) != 0x49484452) return 0; // IHDR
         int width = header.getInt(16);

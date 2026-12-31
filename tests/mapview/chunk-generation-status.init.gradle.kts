@@ -27,6 +27,7 @@ allprojects {
             classpath = main.runtimeClasspath + files(testClasses)
             mainClass.set("net.rasanovum.cartography.map.ChunkGenerationStatusTest")
             providers.gradleProperty("worldBenchmarkDir").orNull?.let { args(it) }
+            providers.gradleProperty("diskRefreshDir").orNull?.let { systemProperty("diskRefreshDir", it) }
             workingDir(layout.buildDirectory.dir("chunk-generation-status").get().asFile)
         }
     }

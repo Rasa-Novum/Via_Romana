@@ -17,4 +17,3 @@ public record TerrainClearing(List<BlockPos> centres, float distance) {
         return INNER_RADIUS + 16.0f * Math.max(MIN_DISTANCE, clearingDistance);
     }
 }
-

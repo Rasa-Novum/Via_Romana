@@ -44,7 +44,7 @@ public final class ServerBiomeGpuTest {
         for (int i = 3; i < exact.length; i++) assert exact[i] == expected[i];
 
         // In uniform submerged and aquatic fields, CPU fallback and exact material bytes agree.
-        for (int id : new int[] {land | BiomePalette.SUBMERGED_BIT, water}) {
+        for (int id : new int[]{ land | BiomePalette.SUBMERGED_BIT, water }) {
             Arrays.fill(ids, (short) id);
             expected = raster.cpuChunk(raster.prepare(-16, -16, 16, (x, z) -> id), -1, -1);
             assert Arrays.equals(ServerBiomeGpu.generate(server, model, input), expected);

@@ -11,11 +11,15 @@ import net.rasanovum.nexus.minecraft.*;
 import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.viaromana.api.charting.ChartingApi;
 import net.rasanovum.viaromana.api.client.MapStyleApi;
+import net.rasanovum.viaromana.api.client.travel.DestinationPicker;
+import net.rasanovum.viaromana.api.client.travel.DestinationPickerContext;
+import net.rasanovum.viaromana.addons.builtin.destination.teleportmap.TeleportMapDestinationPicker;
+import net.rasanovum.viaromana.client.ClientAddonRegistry;
 import net.rasanovum.viaromana.path.*;
 
 public final class AddonApiTest {
-    private static final BufferCodec<String> TEXT =
-            new BufferCodec<>((buffer, value) -> buffer.writeUtf(value), buffer -> buffer.readUtf());
+    private static final BufferCodec<String> TEXT = new BufferCodec<>((buffer, value) -> buffer.writeUtf(value),
+            buffer -> buffer.readUtf());
 
     public static void run() {
         atomicRecords();
@@ -23,8 +27,23 @@ public final class AddonApiTest {
         recordColumns();
         ruleComposition();
         keyedRegistrations();
+        pickerPrefetch();
         System.out.println(
                 "AddonApiTest passed: atomic publication/rollback, missing-addon fallback, policy priority and canonical map edges");
+    }
+
+    private static void pickerPrefetch() {
+        record CustomPicker(ResourceLocation id) implements DestinationPicker {
+            public void open(DestinationPickerContext context) {}
+        }
+        var map = new TeleportMapDestinationPicker();
+        ClientAddonRegistry.registerDestinationPicker(map);
+        require(ClientAddonRegistry.onlyTeleportMapPicker(), "built-in map should prefetch");
+        ClientAddonRegistry.registerDestinationPicker(new CustomPicker(map.id()));
+        require(!ClientAddonRegistry.onlyTeleportMapPicker(), "replacement picker inherited map prefetch");
+        ClientAddonRegistry.registerDestinationPicker(map);
+        ClientAddonRegistry.registerDestinationPicker(new CustomPicker(RegistryCompat.getLocation("test:picker")));
+        require(!ClientAddonRegistry.onlyTeleportMapPicker(), "picker selection must wait for destination discovery");
     }
 
     private static void recordColumns() {
@@ -189,8 +208,7 @@ public final class AddonApiTest {
                     return name.equals("first") ? 10 : 0;
                 }
 
-                public ChartingApi.Decision prepare(
-                        ServerLevel level, ServerPlayer player, PathGraph graph, List<Node.NodeData> nodes) {
+                public ChartingApi.Decision prepare(ServerLevel level, ServerPlayer player, PathGraph graph, List<Node.NodeData> nodes) {
                     calls.add(name);
                     try {
                         nodes.clear();

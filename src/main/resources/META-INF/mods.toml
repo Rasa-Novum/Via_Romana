@@ -72,14 +72,14 @@ side = "CLIENT"
 [[dependencies.${modId}]]
 modId = "nexus"
 mandatory = true
-versionRange = "[0.1.0,)"
+versionRange = "[0.1.1,)"
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.${modId}]]
 modId = "cartography"
 mandatory = true
-versionRange = "[0.1.0,)"
+versionRange = "[0.1.1,)"
 ordering = "AFTER"
 side = "BOTH"
 

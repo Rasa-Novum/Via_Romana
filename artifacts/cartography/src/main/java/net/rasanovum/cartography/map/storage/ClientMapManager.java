@@ -157,7 +157,8 @@ public final class ClientMapManager {
         rebuildBounds();
         Map<Long, MapRegionVersion> manifest = new HashMap<>(authorized);
         UUID identity = world;
-        Path file = cacheDirectory().resolve(identity + "-" + Integer.toUnsignedString(net.rasanovum.rosetta.util.RegistryCompat.keyLocation(dimension).toString().hashCode()) + ".mv");
+        Path file = cacheDirectory().resolve(identity + "-"
+                + Integer.toUnsignedString(net.rasanovum.rosetta.util.RegistryCompat.keyLocation(dimension).toString().hashCode()) + ".mv");
         boolean reset = resetManifest;
         // Acknowledge before disk validation so later deltas keep this epoch.
         sendBatch(List.of());
@@ -284,7 +285,8 @@ public final class ClientMapManager {
 
     private void acceptManifestDelta(MapManifestS2C packet) {
         if (packet.epoch() != epoch || !Objects.equals(packet.world(), world)
-                || !Objects.equals(packet.dimension(), dimension)) return;
+                || !Objects.equals(packet.dimension(), dimension))
+            return;
         for (long key : packet.removed()) {
             authorized.remove(key);
             tiles.revoke((int) key, (int) (key >>> 32));
@@ -337,7 +339,7 @@ public final class ClientMapManager {
     private void include(MapRegionVersion region) {
         long x = region.x() * 512L;
         long z = region.z() * 512L;
-        if (exploredBounds == null) exploredBounds = new long[]{x, z, x + 512, z + 512};
+        if (exploredBounds == null) exploredBounds = new long[]{ x, z, x + 512, z + 512 };
         else {
             exploredBounds[0] = Math.min(exploredBounds[0], x);
             exploredBounds[1] = Math.min(exploredBounds[1], z);
@@ -412,16 +414,18 @@ public final class ClientMapManager {
         resetFragment();
         MapRegionVersion version = authorized.get(MapRegionVersion.key(packet.x(), packet.z()));
         if (version == null || packet.revision() != (packet.section() == TerrainSection.BIOME
-                ? version.source() : version.terrain()) || pendingBytes + complete.length > RECEIVE_BUDGET) return;
+                ? version.source()
+                : version.terrain()) || pendingBytes + complete.length > RECEIVE_BUDGET)
+            return;
         pendingBytes += complete.length;
-        long[] overviewGroups = {0L};
+        long[] overviewGroups = { 0L };
         submitTerrain((connection, stream) -> {
             if (projection == null) return false;
             boolean overview = packet.section() == TerrainSection.WORLD_OVERVIEW;
             long before = overview ? projection.worldGroupMask(packet.x(), packet.z()) : 0L;
             boolean accepted = switch (packet.section()) {
                 case TerrainSection.BIOME, TerrainSection.WORLD_OVERVIEW ->
-                        projection.acceptRegionSection(stream, packet.x(), packet.z(), complete, overview);
+                    projection.acceptRegionSection(stream, packet.x(), packet.z(), complete, overview);
                 default -> projection.acceptWorldGroup(stream, packet.x(), packet.z(), TerrainSection.group(packet.section()), complete);
             };
             if (accepted) {
@@ -483,7 +487,8 @@ public final class ClientMapManager {
             if (projection == null) return entries;
             List<MapRegionVersion> ordered = missingRegionSections.stream().map(workerManifest::get)
                     .filter(Objects::nonNull).sorted(Comparator.<MapRegionVersion>comparingLong(r -> distance(wanted, r))
-                            .thenComparingInt(MapRegionVersion::z).thenComparingInt(MapRegionVersion::x)).toList();
+                            .thenComparingInt(MapRegionVersion::z).thenComparingInt(MapRegionVersion::x))
+                    .toList();
             for (var region : ordered) {
                 long distance = distance(wanted, region);
                 if (distance >= (1L << 62) || projection.cacheLimited() && distance >= 4096L * 4096) break;
@@ -604,20 +609,25 @@ public final class ClientMapManager {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level != null && dimension != null && !minecraft.level.dimension().equals(dimension)) clear();
         if (minecraft.player == null || !validated) return;
-        List<Demand> next = new ArrayList<>();
-        for (MapView view : views) {
-            if (view.isVisible()) next.add(new Demand(view.interestMinX(), view.interestMinZ(),
-                    view.interestMaxX(), view.interestMaxZ(), view.detailLod(), view.focusX(), view.focusZ()));
-        }
-        if (!demands.equals(next)) {
-            demands = List.copyOf(next);
-            needsPlan = true;
-        }
+        if (!views.isEmpty() || !demands.isEmpty()) updateDemands();
         if (activeBatch != 0 && System.nanoTime() - batchProgress > BATCH_TIMEOUT) {
             resetBatch();
             needsPlan = true;
         }
         plan();
+    }
+
+    private void updateDemands() {
+        List<Demand> next = new ArrayList<>();
+        for (MapView view : views) {
+            if (view.isVisible())
+                next.add(new Demand(view.interestMinX(), view.interestMinZ(),
+                        view.interestMaxX(), view.interestMaxZ(), view.detailLod(), view.focusX(), view.focusZ()));
+        }
+        if (!demands.equals(next)) {
+            demands = List.copyOf(next);
+            needsPlan = true;
+        }
     }
 
     public <T> CompletableFuture<T> prepareOverlay(Supplier<T> task) {
@@ -667,7 +677,7 @@ public final class ClientMapManager {
         exploredBounds = null;
         demands = List.of();
         tiles.reset(releaseTextures);
-        for (MapView view : views) view.reset();
+        for (MapView view : List.copyOf(views)) view.reset();
         terrainWork.execute(() -> {
             try {
                 closeProjection();

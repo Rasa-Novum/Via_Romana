@@ -162,8 +162,8 @@ public final class TerrainStreamService {
         boolean changed = false;
         for (long key : keys) {
             MapRegionVersion region = state.manifest.get(key);
-            if (region != null && sources.stream().anyMatch(source ->
-                    source.canViewRegion(delivery.level, delivery.player, region.x(), region.z()))) {
+            if (region != null
+                    && sources.stream().anyMatch(source -> source.canViewRegion(delivery.level, delivery.player, region.x(), region.z()))) {
                 if (region.equals(delivery.manifest.put(key, region))) continue;
             } else if (delivery.manifest.remove(key) == null) {
                 continue;
@@ -265,7 +265,8 @@ public final class TerrainStreamService {
     private static boolean sectionAuthorized(Delivery delivery, TerrainStreamQueue.Source source) {
         var current = delivery.manifest.get(MapRegionVersion.key(source.x(), source.z()));
         return current != null && source.revision() == (source.section() == TerrainSection.BIOME
-                ? current.source() : current.terrain());
+                ? current.source()
+                : current.terrain());
     }
 
     public static void tick(ServerLevel level) {
@@ -331,10 +332,11 @@ public final class TerrainStreamService {
                 } else if (updated) {
                     state.manifestUpdates++;
                 }
-            } else if (!delivery.acknowledged && delivery.inventory == null
-                    && tick - delivery.manifestSentTick >= MANIFEST_RETRY_TICKS) {
-                publish(delivery, state);
-            }
+            } else
+                if (!delivery.acknowledged && delivery.inventory == null
+                        && tick - delivery.manifestSentTick >= MANIFEST_RETRY_TICKS) {
+                            publish(delivery, state);
+                        }
             sendManifestPages(delivery, tick);
         }
         int active = (int) players.values().stream()
@@ -393,7 +395,8 @@ public final class TerrainStreamService {
         int pending = manager.pendingRegions();
         if (tick - state.lastReportTick >= 200
                 && (state.rebuilds > 0 || state.sentBytes > 0 || pending > 0 || activeDeliveries > 0)) {
-            Cartography.LOGGER.debug("Map streaming since last report: {} manifest rebuilds in {} ms, authorization {} ms, {} acknowledged manifest updates, {} sections / {} bytes sent, {} regions pending prep, {} active deliveries, {} global read-ahead bytes.",
+            Cartography.LOGGER.debug(
+                    "Map streaming since last report: {} manifest rebuilds in {} ms, authorization {} ms, {} acknowledged manifest updates, {} sections / {} bytes sent, {} regions pending prep, {} active deliveries, {} global read-ahead bytes.",
                     state.rebuilds, state.manifestNanos / 1_000_000, state.authorizationNanos / 1_000_000,
                     state.manifestUpdates, state.sentSections, state.sentBytes, pending, activeDeliveries, READ_AHEAD.bytes());
             state.lastReportTick = tick;
