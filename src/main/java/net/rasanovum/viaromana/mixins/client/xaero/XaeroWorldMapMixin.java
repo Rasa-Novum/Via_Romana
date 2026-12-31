@@ -41,7 +41,11 @@ public abstract class XaeroWorldMapMixin {
             ),
             require = 0
     )
+    //? if >=26.4 {
+    /*private void viaRomana$renderPaths(GuiGraphics guiGraphics, CallbackInfo ci) {
+    *///?} else {
     private void viaRomana$renderPaths(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+    //?}
         XaeroMapOverlayRenderer.renderWorldMap((Screen) (Object) this, guiGraphics, scale, cameraX, cameraZ);
     }
 

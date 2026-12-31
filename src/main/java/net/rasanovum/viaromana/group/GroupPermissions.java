@@ -45,13 +45,11 @@ public final class GroupPermissions {
                 || registry.ancestors(group.id()).stream().anyMatch(ancestor -> playerId.equals(ancestor.owner()));
     }
 
-    public static boolean canMove(
-            Level level, Player player, Group target, @Nullable Group newParent) {
+    public static boolean canMove(Level level, Player player, Group target, @Nullable Group newParent) {
         return check(level, player, GroupStore.get(level), Action.MOVE, target, newParent).allowed();
     }
 
-    public static boolean canMove(
-            Level level, Player player, UUID groupId, @Nullable UUID newParentId) {
+    public static boolean canMove(Level level, Player player, UUID groupId, @Nullable UUID newParentId) {
         GroupRegistry registry = GroupStore.get(level);
         Group target = registry.get(groupId).orElse(null);
         if (target == null) return false;
@@ -59,14 +57,12 @@ public final class GroupPermissions {
         return (newParentId == null || newParent != null) && canMove(level, player, target, newParent);
     }
 
-    public static Decision check(@Nullable Level level, Player player, GroupRegistry registry, Action action,
-            @Nullable Group target, @Nullable Group newParent) {
+    public static Decision check(@Nullable Level level, Player player, GroupRegistry registry, Action action, @Nullable Group target, @Nullable Group newParent) {
         if (player == null) return Decision.deny(DENIED_EDIT);
 
         if (level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
             for (GroupApi.PermissionProvider provider : GroupApi.permissionProviders()) {
-                GroupApi.PermissionDecision verdict =
-                        provider.check(serverLevel, serverPlayer, action, target, newParent);
+                GroupApi.PermissionDecision verdict = provider.check(serverLevel, serverPlayer, action, target, newParent);
                 if (verdict == null || verdict.outcome() == GroupApi.PermissionDecision.Outcome.PASS) continue;
                 return verdict.outcome() == GroupApi.PermissionDecision.Outcome.ALLOW
                         ? Decision.allow()
@@ -91,18 +87,17 @@ public final class GroupPermissions {
         return isOperator(player) || ownsOrGoverns(registry, player, group);
     }
 
-    private static Decision checkGovernance(Player player, GroupRegistry registry,
-                                            @Nullable Group group, boolean modifying) {
+    private static Decision checkGovernance(Player player, GroupRegistry registry, @Nullable Group group, boolean modifying) {
         if (group == null) return Decision.deny(DENIED_EDIT);
         Governance governance = group.governance();
         boolean restricted = governance == Governance.CLOSED || (modifying && governance == Governance.PROTECTED);
         if (!restricted) return canUseOpen(player) ? Decision.allow() : Decision.deny(DENIED_EDIT);
-        return isSteward(player, registry, group) ? Decision.allow()
+        return isSteward(player, registry, group)
+                ? Decision.allow()
                 : Decision.deny(modifying ? DENIED_EDIT : DENIED_SEALED);
     }
 
-    private static Decision checkMove(@Nullable Level level, Player player, GroupRegistry registry,
-            @Nullable Group target, @Nullable Group newParent) {
+    private static Decision checkMove(@Nullable Level level, Player player, GroupRegistry registry, @Nullable Group target, @Nullable Group newParent) {
         if (target == null) return Decision.deny(DENIED_EDIT);
         UUID newParentId = newParent == null ? null : newParent.id();
         if (!registry.canReparent(target.id(), newParentId)) return Decision.deny(DENIED_EDIT);

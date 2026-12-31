@@ -95,7 +95,7 @@ public final class PersistenceRoundtripTest {
                 "Group codec roundtrip with no color override");
         require(continent.equals(Group.fromNbt(continent.toNbt())), "colored group NBT roundtrip");
         require(!net.rasanovum.rosetta.nbt.NbtCompat.contains(city.toNbt(), "color")
-                        && city.equals(Group.fromNbt(city.toNbt())),
+                && city.equals(Group.fromNbt(city.toNbt())),
                 "group NBT without color must remain backwards compatible");
 
         GroupRegistry registry = new GroupRegistry();
@@ -220,7 +220,7 @@ public final class PersistenceRoundtripTest {
         preservedFailure(new CompoundTag());
         CompoundTag unknown = new CompoundTag();
         unknown.putInt("graph_version", 99);
-        unknown.putByteArray("graph", new byte[] {0});
+        unknown.putByteArray("graph", new byte[]{ 0 });
         preservedFailure(unknown);
         unknown.remove("graph_version");
         require(codec.parse(NbtOps.INSTANCE, unknown).result().orElseThrow().available(), "valid empty graph disabled");
@@ -249,8 +249,7 @@ public final class PersistenceRoundtripTest {
                 .result()
                 .orElseThrow();
         Node restoredNode = restored.node(node.getPos()).orElseThrow();
-        DestinationMetadata restoredDestination =
-                restored.getDestination(node.getPos()).orElseThrow();
+        DestinationMetadata restoredDestination = restored.getDestination(node.getPos()).orElseThrow();
 
         require(restoredNode.getType() == NodeType.CHARTING_PREVIEW, "codec lost node type");
         require(
@@ -313,8 +312,8 @@ public final class PersistenceRoundtripTest {
         graph.setDestination(first.asLong(), new DestinationMetadata(destination.signPos(), destination.privateOwner(),
                 destination.settings().withGroup(new DestinationSettings.GroupRef(newGroup, "New Path"))));
         require(graph.records().indexed(PathNetwork.DESTINATION, PathNetwork.GROUP, oldGroup).isEmpty()
-                        && graph.records().indexed(PathNetwork.DESTINATION, PathNetwork.GROUP, newGroup)
-                                .contains(first.asLong()),
+                && graph.records().indexed(PathNetwork.DESTINATION, PathNetwork.GROUP, newGroup)
+                        .contains(first.asLong()),
                 "destination reassignment left stale group membership");
 
         var scope = graph.getOrDiscoverNetwork(graph.node(first.asLong()).orElseThrow());

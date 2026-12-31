@@ -29,10 +29,12 @@ final class CandlelitCompat {
         }
         try {
             Object tint = samplePlayerTint.invoke(null);
-            LightTint sampled = tint == null ? LightTint.WHITE : new LightTint(
-                    ((Number) red.invoke(tint)).floatValue(),
-                    ((Number) green.invoke(tint)).floatValue(),
-                    ((Number) blue.invoke(tint)).floatValue());
+            LightTint sampled = tint == null
+                    ? LightTint.WHITE
+                    : new LightTint(
+                            ((Number) red.invoke(tint)).floatValue(),
+                            ((Number) green.invoke(tint)).floatValue(),
+                            ((Number) blue.invoke(tint)).floatValue());
             lastSampleNanos = now;
             cachedTint = sampled;
             return sampled;

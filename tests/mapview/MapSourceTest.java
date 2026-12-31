@@ -17,8 +17,8 @@ public final class MapSourceTest {
         level.players.add(player);
         MapArea publicArea = new MapArea(level.dimension(), UUID.randomUUID(), 0, 0, 255, 255);
         MapArea privateArea = new MapArea(level.dimension(), UUID.randomUUID(), 8192, 0, 8447, 255);
-        boolean[] permitted = {false};
-        boolean[] oversized = {false};
+        boolean[] permitted = { false };
+        boolean[] oversized = { false };
         MapArea huge = new MapArea(level.dimension(), UUID.randomUUID(), -30_000_000, -30_000_000, 30_000_000, 30_000_000);
         TerrainStreamService.setSource(MapSource.regions((lvl, viewer, x, z) -> {
             if (oversized[0]) return boundedRegions(List.of(publicArea, privateArea, huge)).contains(MapRegionVersion.key(x, z));
@@ -150,7 +150,7 @@ public final class MapSourceTest {
         check(lastManifest().regions().size() == 1, "Valid coverage streams after oversized coverage is removed");
 
         MapScene terrainOnly = new MapScene(publicArea);
-        check(terrainOnly.lines().isEmpty() && terrainOnly.clearings().isEmpty(), "A terrain scene needs no nodes");
+        check(terrainOnly.paths().size() == 0 && terrainOnly.clearings().isEmpty(), "A terrain scene needs no nodes");
         List<MapScene.Line> lines = new ArrayList<>();
         BlockPos a = new BlockPos(0, 0, 0);
         BlockPos b = new BlockPos(16, 0, 0);
@@ -161,8 +161,18 @@ public final class MapSourceTest {
                 "Lines default to MapStyle color and support per-line RGB override");
         lines.add(coloredLine);
         MapScene overlay = new MapScene(publicArea, lines, List.of(a), Map.of(a, 0, b, 1));
+        check(!terrainOnly.revealedAt(1).test(a), "Empty scenes reveal no markers");
+        var sparse = new MapScene(publicArea, lines, List.of(a), Map.of(a, -1, b, 7));
+        check(sparse.paths().maxWave() == 7 && sparse.revealedAt(0).test(a), "Nonpositive waves reveal immediately");
+        check(!sparse.revealedAt(.999f).test(b) && sparse.revealedAt(1).test(b), "Last wave waits for full reveal");
+        check(!sparse.revealedAt(1).test(new BlockPos(10, 5, 3)), "Missing nodes stay hidden");
         lines.clear();
-        check(overlay.lines().size() == 1, "Scene inputs are detached from caller collections");
+        check(overlay.paths().size() == 1, "Scene inputs are detached from caller collections");
+        List<MapScene.Segment> visibleLines = new ArrayList<>();
+        overlay.paths().visit(0, (edge, from, to) -> visibleLines.add(edge));
+        check(visibleLines.isEmpty(), "Static lines leaked before the first wave");
+        overlay.paths().visit(0.5f, (edge, from, to) -> visibleLines.add(edge));
+        check(visibleLines.equals(List.of(coloredLine)), "Static path visitor dropped line color");
         MapArea boundsOnly = new MapArea(level.dimension(), 0, 0, 255, 255);
         check(
                 boundsOnly.equals(new MapArea(level.dimension(), 0, 0, 255, 255)),
@@ -196,9 +206,9 @@ public final class MapSourceTest {
         openLevel.manager.regions.put(MapRegionVersion.key(5, 0), new MapRegionVersion(5, 0, 1, 1, true));
         TerrainStreamService.setSource(MapSource.regions((lvl, p, rx, rz) -> rx <= 2));
         MapArea boundedArea = new MapArea(openLevel.dimension(), 2560, 0, 2815, 255);
-        boolean[] boundedAllowed = {false};
-        TerrainStreamService.addSource(MapSource.regions((lvl, viewer, x, z) ->
-                boundedAllowed[0] && boundedArea.coverage().intersectsRegion(x, z)));
+        boolean[] boundedAllowed = { false };
+        TerrainStreamService
+                .addSource(MapSource.regions((lvl, viewer, x, z) -> boundedAllowed[0] && boundedArea.coverage().intersectsRegion(x, z)));
         TerrainStreamService.syncPlayer(explorer);
         TerrainStreamService.tick(openLevel);
         MapManifestS2C openManifest = lastManifest();
@@ -230,8 +240,9 @@ public final class MapSourceTest {
         coexLevel.manager.regions.put(MapRegionVersion.key(10, 0), new MapRegionVersion(10, 0, 1, 1, true));
         MapArea primaryArea = new MapArea(coexLevel.dimension(), UUID.randomUUID(), 0, 0, 255, 255);
         MapArea secondaryArea = new MapArea(coexLevel.dimension(), UUID.randomUUID(), 5120, 0, 5375, 255);
-        boolean[] secondaryOpen = {true};
-        MapSource secondarySource = MapSource.regions((lvl, viewer, x, z) -> secondaryOpen[0] && secondaryArea.coverage().intersectsRegion(x, z));
+        boolean[] secondaryOpen = { true };
+        MapSource secondarySource = MapSource
+                .regions((lvl, viewer, x, z) -> secondaryOpen[0] && secondaryArea.coverage().intersectsRegion(x, z));
         TerrainStreamService.setSource(MapSource.regions((lvl, viewer, x, z) -> primaryArea.coverage().intersectsRegion(x, z)));
         TerrainStreamService.addSource(secondarySource);
         TerrainStreamService.addSource(secondarySource);
@@ -300,11 +311,11 @@ public final class MapSourceTest {
         var owner = new ServerPlayer(level);
         var visitor = new ServerPlayer(level);
         level.players.addAll(List.of(owner, visitor));
-        long[] revision = {0};
-        boolean[] privateDemand = {true};
-        TerrainStreamService.setSource(MapSource.regions((lvl, viewer, x, z) ->
-                x == 0 || privateDemand[0] && viewer.getUUID().equals(owner.getUUID()) && x == 1,
-                lvl -> revision[0]));
+        long[] revision = { 0 };
+        boolean[] privateDemand = { true };
+        TerrainStreamService.setSource(
+                MapSource.regions((lvl, viewer, x, z) -> x == 0 || privateDemand[0] && viewer.getUUID().equals(owner.getUUID()) && x == 1,
+                        lvl -> revision[0]));
         for (int x = 0; x < 2; x++) {
             var region = new MapRegionVersion(x, 0, 1, 1, true);
             level.manager.regions.put(region.key(), region);
@@ -338,8 +349,10 @@ public final class MapSourceTest {
         level.manager.revision++;
         TerrainStreamService.tick(level);
         var packets = RosettaNetwork.sent.subList(before, RosettaNetwork.sent.size());
-        check(packets.stream().filter(MapManifestS2C.class::isInstance).map(MapManifestS2C.class::cast).noneMatch(packet -> !packet.delta()), "Bulk ordinary changes must not reset the epoch");
-        var deltas = packets.stream().filter(MapManifestS2C.class::isInstance).map(MapManifestS2C.class::cast).filter(MapManifestS2C::delta).toList();
+        check(packets.stream().filter(MapManifestS2C.class::isInstance).map(MapManifestS2C.class::cast)
+                .noneMatch(packet -> !packet.delta()), "Bulk ordinary changes must not reset the epoch");
+        var deltas = packets.stream().filter(MapManifestS2C.class::isInstance).map(MapManifestS2C.class::cast).filter(MapManifestS2C::delta)
+                .toList();
         check(deltas.stream().allMatch(d -> d.epoch() == initial.epoch())
                 && deltas.stream().mapToInt(d -> d.regions().size()).sum() == 1500, "Bulk delta preserves every region");
         TerrainStreamService.clear();
@@ -349,9 +362,9 @@ public final class MapSourceTest {
         var level = new ServerLevel();
         var player = new ServerPlayer(level);
         level.players.add(player);
-        long[] revision = {0};
-        int[] checks = {0};
-        boolean[] permitSecond = {true};
+        long[] revision = { 0 };
+        int[] checks = { 0 };
+        boolean[] permitSecond = { true };
         TerrainStreamService.setSource(MapSource.regions((lvl, viewer, x, z) -> {
             checks[0]++;
             return x == 0 || permitSecond[0];
@@ -401,7 +414,8 @@ public final class MapSourceTest {
     }
 
     private static long manifestCount() {
-        return RosettaNetwork.sent.stream().filter(MapManifestS2C.class::isInstance).map(MapManifestS2C.class::cast).filter(packet -> !packet.delta()).count();
+        return RosettaNetwork.sent.stream().filter(MapManifestS2C.class::isInstance).map(MapManifestS2C.class::cast)
+                .filter(packet -> !packet.delta()).count();
     }
 
     private static MapManifestS2C lastManifest() {

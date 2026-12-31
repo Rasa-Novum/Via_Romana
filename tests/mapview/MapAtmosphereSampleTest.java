@@ -7,10 +7,9 @@ import net.minecraft.world.phys.Vec3;
 
 public final class MapAtmosphereSampleTest {
     private static final Vec3 CLOUD_COLOR = new Vec3(0.1, 0.1, 0.15);
-    private static final float[] SUNRISE = {1.0f, 0.5f, 0.25f, 0.8f};
+    private static final float[] SUNRISE = { 1.0f, 0.5f, 0.25f, 0.8f };
     private static final float RAW_SKY = 0.4f * 0.95f + 0.05f;
-    private static final MapAtmosphereSample.Color TRANSPARENT =
-            new MapAtmosphereSample.Color(0.0f, 0.0f, 0.0f, 0.0f);
+    private static final MapAtmosphereSample.Color TRANSPARENT = new MapAtmosphereSample.Color(0.0f, 0.0f, 0.0f, 0.0f);
 
     public static void main(String[] args) {
         testClouds();
@@ -68,9 +67,9 @@ public final class MapAtmosphereSampleTest {
         assert sample(effects, true, 0, 1.5f).sunset().equals(TRANSPARENT);
         assert sample(effects, true, 0, -0.1f).sunset().alpha() == 0.8f;
         assert sample(new DimensionSpecialEffects(128.0f, null), true, 0, 0.0f).sunset().equals(TRANSPARENT);
-        assert sample(new DimensionSpecialEffects(128.0f, new float[] {1.0f}), true, 0, 0.0f).sunset()
+        assert sample(new DimensionSpecialEffects(128.0f, new float[]{ 1.0f }), true, 0, 0.0f).sunset()
                 .equals(TRANSPARENT);
-        assert sample(new DimensionSpecialEffects(128.0f, new float[] {1.0f, 0.5f, 0.25f, -0.1f}),
+        assert sample(new DimensionSpecialEffects(128.0f, new float[]{ 1.0f, 0.5f, 0.25f, -0.1f }),
                 true, 0, 0.0f).sunset().equals(TRANSPARENT);
         assert MapAtmosphereSample.fromSunsetColor(1.2f, 0.5f, -0.2f, 1.2f, 1.0f)
                 .equals(new MapAtmosphereSample.Color(1.0f, 0.5f, 0.0f, 1.0f));
@@ -130,14 +129,14 @@ public final class MapAtmosphereSampleTest {
         assert Math.abs(previousGroundOffset - 60.0 / 0.45) < 0.0001;
         assert Math.abs(previousSunStep - 76.0) < 0.0001;
 
-        for (double lightY : new double[] {0.0, 0.035, 0.07, 0.105, 0.14, 0.2}) {
+        for (double lightY : new double[]{ 0.0, 0.035, 0.07, 0.105, 0.14, 0.2 }) {
             double radians = Math.acos(lightY);
             double horizon = Math.min(1.0, lightY / 0.14);
             double fade = horizon * horizon * (3.0 - 2.0 * horizon);
             assert Math.abs(MapAtmosphereSample.fromSunAngle(radians, 0.0f).strength() - fade) < 0.000001;
             assert Math.abs(MapAtmosphereSample.fromSunAngle(Math.PI + radians, 0.0f).strength() - 0.35 * fade) < 0.000001;
         }
-        for (double horizon : new double[] {0.5 * Math.PI, 1.5 * Math.PI}) {
+        for (double horizon : new double[]{ 0.5 * Math.PI, 1.5 * Math.PI }) {
             var before = MapAtmosphereSample.fromSunAngle(horizon - 0.001, 0.0f);
             var after = MapAtmosphereSample.fromSunAngle(horizon + 0.001, 0.0f);
             var atHorizon = MapAtmosphereSample.fromSunAngle(horizon, 0.0f);

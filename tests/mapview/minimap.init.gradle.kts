@@ -6,10 +6,6 @@ allprojects {
     if (path != ":1.21.1-fabric") return@allprojects
     pluginManager.withPlugin("java") {
         val main = extensions.getByType<SourceSetContainer>().getByName("main")
-        val viaRomapa = configurations.detachedConfiguration(dependencies.project(mapOf(
-            "path" to ":via-romapa:${project.name}",
-            "configuration" to "namedElements"
-        ))).apply { isTransitive = false }
         val classes = layout.buildDirectory.dir("minimap-tests/classes")
         val compile = tasks.register<JavaCompile>("compileMinimapTests") {
             source(rootProject.file("tests/mapview/MinimapTest.java"))
@@ -22,8 +18,8 @@ allprojects {
         }
         tasks.register<JavaExec>("minimapTests") {
             dependsOn(compile)
-            classpath = main.runtimeClasspath + viaRomapa + files(classes)
-            mainClass.set("net.rasanovum.viaromapa.client.MinimapTest")
+            classpath = main.runtimeClasspath + files(classes)
+            mainClass.set("net.rasanovum.viaromana.client.map.MinimapTest")
         }
         tasks.register<JavaExec>("renderHeightTests") {
             dependsOn(compile)

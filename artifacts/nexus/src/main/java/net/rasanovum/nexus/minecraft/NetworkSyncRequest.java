@@ -10,7 +10,8 @@ import net.minecraft.world.level.Level;
 import net.rasanovum.rosetta.network.RosettaPacket;
 
 public record NetworkSyncRequest(ResourceLocation networkId, ResourceKey<Level> dimension, UUID session)
-        implements RosettaPacket {
+        implements
+            RosettaPacket {
     public static NetworkSyncRequest read(FriendlyByteBuf buffer) {
         return new NetworkSyncRequest(
                 buffer.readResourceLocation(),

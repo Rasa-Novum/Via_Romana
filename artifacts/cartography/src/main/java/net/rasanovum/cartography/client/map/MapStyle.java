@@ -20,8 +20,7 @@ public record MapStyle(
 
     public static final MapStyle DEFAULT = new MapStyle(1, 0, 0xffffff, 1, 0, true, 0.0f);
 
-    public MapStyle(float opacity, float cloudDensity, int lineColor, float lineOpacity,
-                    float clearingDistance, boolean weather, float edgeGrain) {
+    public MapStyle(float opacity, float cloudDensity, int lineColor, float lineOpacity, float clearingDistance, boolean weather, float edgeGrain) {
         this(opacity, cloudDensity, lineColor, lineOpacity, clearingDistance, weather, edgeGrain,
                 DEFAULT_CLOUD_RENDER_SCALE, DEFAULT_LOD_THRESHOLD);
     }

@@ -16,6 +16,62 @@ public final class NetworkTest {
         }
     }
 
+    private static void denseComponents(NetworkDefinition<Sample> definition) {
+        var graph = new NetworkGraph<>(definition);
+        graph.connectPath(List.of(new Sample(3), new Sample(4), new Sample(5)), node -> Map.of());
+        graph.connectPath(List.of(new Sample(20), new Sample(21)), node -> Map.of());
+        var paths = graph.shortestPaths(3);
+        require(paths.pathTo(20).isEmpty() && Double.isInfinite(paths.costTo(21)), "indices leaked across components");
+        require(graph.shortestPaths(99).pathTo(3).isEmpty(), "missing origin was assigned a slot");
+        var old = graph.component(3);
+        var snapshot = graph.adjacency(old);
+        require(Arrays.equals(snapshot.offsets(), new int[]{ 0, 1, 3, 4 })
+                && Arrays.equals(snapshot.neighbors(), new int[]{ 1, 0, 2, 1 }), "unexpected neighbor slots");
+        snapshot.neighbors()[1] = 1;
+        require(graph.adjacency(old).neighbors()[1] == 0, "mutable adjacency escaped");
+        var neighbors = graph.node(4).orElseThrow().getConnectedNodes();
+        graph.connectPath(List.of(new Sample(4), new Sample(20)), node -> Map.of());
+        require(neighbors.size() == 3 && neighbors.contains(20L) && !neighbors.contains(21L)
+                && graph.shortestPaths(5).pathTo(21).size() == 4, "merge lost the new junction");
+        try {
+            graph.adjacency(old);
+            throw new AssertionError("obsolete component used live indices");
+        } catch (IllegalArgumentException expected) {
+            // Edits change the correspondence between indices and positions.
+        }
+        graph.remove(20);
+        require(neighbors.size() == 2 && !neighbors.contains(20L)
+                && graph.shortestPaths(5).pathTo(21).isEmpty(), "split retained an obsolete neighbor");
+        graph.remove(3);
+        require(graph.shortestPaths(4).costTo(5) == 1.0, "leaf removal did not reindex remaining nodes");
+        graph.remove(5);
+        require(neighbors.isEmpty() && !neighbors.contains(5L)
+                && graph.shortestPaths(4).costTo(4) == 0.0, "isolated node lost its route");
+        var duplicateEdges = new GraphSnapshot<>(UUID.randomUUID(), List.of(
+                new GraphSnapshot.Entry<>(new Sample(10), new long[]{ 12, 11, 12, 11 }, Map.of()),
+                new GraphSnapshot.Entry<>(new Sample(11), new long[]{ 10, 10 }, Map.of()),
+                new GraphSnapshot.Entry<>(new Sample(12), new long[]{ 10 }, Map.of())));
+        graph.apply(true, List.of(), List.of(duplicateEdges));
+        require(graph.node(10).orElseThrow().getConnectedNodes().size() == 2
+                && graph.node(11).orElseThrow().getConnectedNodes().size() == 1, "snapshot kept duplicate edges");
+    }
+
+    private static void recordedNodes(NetworkDefinition<Sample> definition) {
+        var graph = new NetworkGraph<>(definition);
+        graph.connectPath(List.of(new Sample(7), new Sample(4), new Sample(2), new Sample(3)), node -> Map.of());
+        graph.connectPath(List.of(new Sample(8), new Sample(9)), node -> Map.of());
+        graph.setRecord(8, LABEL, new Label("outside", "west"));
+        graph.setRecord(2, LABEL, new Label("second", "west"));
+        graph.setRecord(7, LABEL, new Label("first", "west"));
+        var scope = graph.component(7).id();
+        var entries = graph.nodesWithRecord(scope, LABEL);
+        require(entries.stream().map(Sample::getPos).toList().equals(List.of(7L, 2L)), "sparse records lost component order");
+        graph.setRecord(9, LABEL, new Label("outside2", "west"));
+        require(entries.equals(graph.nodesWithRecord(scope, LABEL)), "dense records changed selection");
+        for (Sample entry : entries) graph.setRecord(entry.getPos(), LABEL, null);
+        require(graph.nodesWithRecord(scope, LABEL).isEmpty(), "removing records while visiting left stale entries");
+    }
+
     private static void alternateRoutes(NetworkDefinition<Sample> definition) {
         NetworkGraph<Sample> graph = new NetworkGraph<>(definition);
         Sample start = new Sample(0);
@@ -26,8 +82,9 @@ public final class NetworkTest {
         GraphChange change = graph.connectPath(List.of(start, b, a, b, a, end), node -> Map.of());
         require(change.addedDistance() == 3.0, "only new undirected edges count toward distance");
         // A is expanded before B, but B then provides a cheaper path to A.
-        var path = graph.findPath(0, 3, (from, to) -> from.getPos() == 0 && to.getPos() == 1 ? 3
-                        : to.getPos() == 3 ? 4 : 1,
+        var path = graph.findPath(0, 3, (from, to) -> from.getPos() == 0 && to.getPos() == 1
+                ? 3
+                : to.getPos() == 3 ? 4 : 1,
                 (from, to) -> from.getPos() == 2 ? 4 : 0);
         require(path.size() == 4 && path.get(1).getPos() == 2, "admissible inconsistent heuristic reopens A");
         var disconnected = new GraphSnapshot<>(graph.component(0).id(), List.of(
@@ -35,6 +92,51 @@ public final class NetworkTest {
                 new GraphSnapshot.Entry<>(end, new long[0], Map.of())));
         expectFailure(() -> graph.apply(true, List.of(), List.of(disconnected)));
         require(graph.size() == 4, "disconnected snapshot rejected before replacement");
+        var oneWay = new GraphSnapshot<>(graph.component(0).id(), List.of(
+                new GraphSnapshot.Entry<>(start, new long[]{ 3 }, Map.of()),
+                new GraphSnapshot.Entry<>(end, new long[0], Map.of())));
+        expectFailure(() -> graph.apply(true, List.of(), List.of(oneWay)));
+        require(graph.shortestPaths(0).pathTo(3).size() == 3, "one-sided snapshot changed live routes");
+    }
+
+    private static void roadJunctions(NetworkDefinition<Sample> definition) {
+        var graph = new NetworkGraph<>(definition);
+        // A ring with two three-way forks, a dead end, and a second route between the forks.
+        for (long[] path : List.of(new long[]{ 0, 1, 2, 3, 4, 5, 0 }, new long[]{ 1, 6, 7, 4 }, new long[]{ 3, 8, 9 })) {
+            graph.connectPath(Arrays.stream(path).mapToObj(Sample::new).toList(), node -> Map.of());
+        }
+        NetworkGraph.EdgeCost<Sample> weight = (from, to) -> {
+            if (from.getPos() == 1 && to.getPos() == 2) return 50;
+            if (to.getPos() == 7) return 0;
+            return from.getPos() == 8 ? Double.POSITIVE_INFINITY : 1;
+        };
+        for (long start = 0; start < 10; start++) {
+            var routes = graph.shortestPaths(start, node -> true, weight);
+            for (long end = 0; end < 10; end++) {
+                var expected = graph.findPath(start, end, weight);
+                var actual = routes.pathTo(end);
+                require(actual.isEmpty() == expected.isEmpty(), "junction traversal changed reachability");
+                if (expected.isEmpty()) continue;
+                require(actual.get(0).getPos() == start && actual.get(actual.size() - 1).getPos() == end,
+                        "junction traversal lost an endpoint");
+                double cost = routeCost(expected, weight);
+                require(routes.costTo(end) == cost && routeCost(actual, weight) == cost,
+                        "junction traversal changed intermediate route cost");
+            }
+        }
+        var blocked = graph.shortestPaths(3, node -> node.getPos() != 8, (a, b) -> 1);
+        require(blocked.costTo(8) == 1 && blocked.pathTo(9).isEmpty(), "walked past a blocked road node");
+    }
+
+    private static double routeCost(List<Sample> route, NetworkGraph.EdgeCost<Sample> weight) {
+        double cost = 0;
+        for (int i = 1; i < route.size(); i++) {
+            Sample from = route.get(i - 1);
+            Sample to = route.get(i);
+            require(from.getConnectedNodes().contains(to.getPos()), "route skipped an intermediate node");
+            cost += weight.cost(from, to);
+        }
+        return cost;
     }
 
     private record Label(String sign, String group) {}
@@ -62,7 +164,9 @@ public final class NetworkTest {
     public static void main(String[] args) throws ReflectiveOperationException {
         NetworkDefinition<Sample> definition = new NetworkDefinition<>("test:paths", node -> true);
         packedComponents(definition);
+        denseComponents(definition);
         alternateRoutes(definition);
+        roadJunctions(definition);
         NetworkGraph<Sample> detached = new NetworkGraph<>(definition);
         List<GraphChange> observed = new ArrayList<>();
         Consumer<GraphChange> listener = change -> { throw new AssertionError("removed listener fired"); };
@@ -72,15 +176,17 @@ public final class NetworkTest {
         detached.connectPath(List.of(new Sample(1)), node -> Map.of());
         require(observed.size() == 1, "detaching a listener removed an unrelated observer");
         definition.register(LABEL, node -> true);
+        recordedNodes(definition);
         spatialBoundaries(definition);
         stagedLoops(definition);
         componentMutations(definition);
         replicaRecovery(definition);
         lazyRecords();
-        RecordType<Label> local =
-                definition.register(new RecordType<>("test:local", LABEL.codec(), true, false, false), node -> true);
+        RecordType<Label> local = definition.register(new RecordType<>("test:local", LABEL.codec(), true, false, false), node -> true);
         RecordType<Label> transientValue = definition.register(
                 new RecordType<>("test:transient", LABEL.codec(), false, true, false), node -> true);
+        partialDeltas(definition, local, false);
+        partialDeltas(definition, local, true);
         NetworkGraph<Sample> server = new NetworkGraph<>(definition);
         long a = PackedPosition.of(-1, -1, -1);
         long b = PackedPosition.of(0, -1, -1);
@@ -97,7 +203,7 @@ public final class NetworkTest {
         require(branch.node(a).isEmpty() && branch.findPath(b, c).size() == 2,
                 "branch deletion stops before protected node and preserves path beyond it");
         require(branch.records().get(b, LABEL).orElseThrow().equals(linked)
-                        && branch.records().indexed(LABEL, SIGN, "linked").contains(b),
+                && branch.records().indexed(LABEL, SIGN, "linked").contains(b),
                 "protected node retains metadata and sign index");
         require(a == -1L, "packed negative position");
         unchangedPaths(definition, a, b);
@@ -233,11 +339,11 @@ public final class NetworkTest {
         require(oneWay.size() == 4 && oneWay.get(1).getPos() == detourA, "blocked edge forces detour");
         require(
                 graph.findPath(
-                                direct,
-                                start,
-                                (from, to) -> from.getPos() == start && to.getPos() == direct
-                                        ? Double.POSITIVE_INFINITY
-                                        : 1.0)
+                        direct,
+                        start,
+                        (from, to) -> from.getPos() == start && to.getPos() == direct
+                                ? Double.POSITIVE_INFINITY
+                                : 1.0)
                         .size() == 2,
                 "reverse direction remains open");
         // Weighted cost smaller than Euclidean distance (e.g. high-speed conduit).
@@ -262,20 +368,20 @@ public final class NetworkTest {
         List<GraphSnapshot.Entry<Sample>> raw = new ArrayList<>(graph.snapshot(graph.component(start).id(), false).nodes());
         raw.add(new GraphSnapshot.Entry<>(new Sample(isolated), new long[0], Map.of()));
         var reconstructed = graph.reconstructComponents(raw);
-        require(reconstructed.size() == 2 && reconstructed.stream().anyMatch(snapshot ->
-                        snapshot.id().equals(graph.component(start).id()) && snapshot.nodes().size() == 4),
+        require(reconstructed.size() == 2 && reconstructed.stream()
+                .anyMatch(snapshot -> snapshot.id().equals(graph.component(start).id()) && snapshot.nodes().size() == 4),
                 "raw reconstruction reuses canonical component identity");
         NetworkGraph<Sample> imported = new NetworkGraph<>(definition);
         imported.apply(true, List.of(), reconstructed);
         require(imported.findPath(start, direct).size() == 2
-                        && imported.component(isolated).id().equals(NetworkGraph.canonicalComponentId(definition.id(), List.of(isolated))),
+                && imported.component(isolated).id().equals(NetworkGraph.canonicalComponentId(definition.id(), List.of(isolated))),
                 "raw reconstruction preserves adjacency and isolated components");
 
         List<UUID> updated = new ArrayList<>();
         List<UUID> removed = new ArrayList<>();
         ComponentStates<Sample, int[]> states = new ComponentStates<>(
                 graph,
-                component -> new int[] {component.nodes().size()},
+                component -> new int[]{ component.nodes().size() },
                 (component, state) -> {
                     state[0] = component.nodes().size();
                     updated.add(component.id());
@@ -296,18 +402,18 @@ public final class NetworkTest {
     private static void spatialBoundaries(NetworkDefinition<Sample> definition) {
         NetworkGraph<Sample> graph = new NetworkGraph<>(definition);
         List<Sample> samples = new ArrayList<>();
-        for (int x : new int[] {-33, -17, -16, -1, 0, 1, 15, 16, 17, 33}) {
-            for (int z : new int[] {-33, -17, -16, -1, 0, 1, 15, 16, 17, 33}) {
+        for (int x : new int[]{ -33, -17, -16, -1, 0, 1, 15, 16, 17, 33 }) {
+            for (int z : new int[]{ -33, -17, -16, -1, 0, 1, 15, 16, 17, 33 }) {
                 for (int y = 63; y <= 65; y++) {
                     samples.add(new Sample(PackedPosition.of(x, y, z)));
                 }
             }
         }
         graph.connectPath(samples, node -> Map.of());
-        for (int x : new int[] {-17, -16, -1, 0, 15, 16, 17}) {
-            for (int z : new int[] {-17, -16, -1, 0, 15, 16, 17}) {
+        for (int x : new int[]{ -17, -16, -1, 0, 15, 16, 17 }) {
+            for (int z : new int[]{ -17, -16, -1, 0, 15, 16, 17 }) {
                 long origin = PackedPosition.of(x, 64, z);
-                for (double radius : new double[] {0, 0.5, 1, 1.5, 15.9, 16, 16.1, 32}) {
+                for (double radius : new double[]{ 0, 0.5, 1, 1.5, 15.9, 16, 16.1, 32 }) {
                     Set<Long> expected = new HashSet<>();
                     double nearest = Double.POSITIVE_INFINITY;
                     for (Sample sample : samples) {
@@ -334,37 +440,38 @@ public final class NetworkTest {
         long origin = PackedPosition.of(0, 64, 0);
         EditSession<Sample> edit = new EditSession<>(Sample::getPos);
         edit.add(new Sample(origin));
-        for (double invalid : new double[] {-1, Double.NaN, Double.POSITIVE_INFINITY}) {
+        for (double invalid : new double[]{ -1, Double.NaN, Double.POSITIVE_INFINITY }) {
             require(graph.nearest(origin, invalid).isEmpty() && graph.nearby(origin, invalid).isEmpty()
-                            && edit.nearest(origin, invalid).isEmpty(),
+                    && edit.nearest(origin, invalid).isEmpty(),
                     "invalid radius returned candidates");
         }
         require(graph.nearby(origin, Double.MAX_VALUE).size() == samples.size()
-                        && graph.nearest(origin, Double.MAX_VALUE).orElseThrow().getPos() == origin,
+                && graph.nearest(origin, Double.MAX_VALUE).orElseThrow().getPos() == origin,
                 "huge radius searched existing chunks without expanding the integer range");
         require(graph.anyMatchInChunkRange(-1, -1, -1, -1,
-                        node -> PackedPosition.y(node.getPos()) == 65),
+                node -> PackedPosition.y(node.getPos()) == 65),
                 "XZ query missed a node at another height in the requested chunk");
         require(!graph.anyMatchInChunkRange(Integer.MIN_VALUE, -10, Integer.MIN_VALUE, Integer.MAX_VALUE,
-                        node -> true),
+                node -> true),
                 "sparse XZ query considered a chunk outside the requested range");
         require(graph.anyMatchInChunkRange(Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE,
-                        node -> true),
+                node -> true),
                 "full integer XZ range missed existing chunks");
         require(!graph.anyMatchInChunkRange(1, 0, -1, 1, node -> true), "inverted XZ range matched a node");
 
-        int[] filters = {0};
+        int[] filters = { 0 };
         graph.nearest(PackedPosition.of(0, 64, 0), 0, node -> {
             filters[0]++;
             return true;
         });
         require(filters[0] == 1, "out-of-range candidates should not run the filter");
         require(graph.nearest(PackedPosition.of(0, 64, 0), 0, node -> false).isEmpty(), "zero-radius filter honored");
-        for (int[] pair : new int[][] {{6, 10, 8, 2}, {-17, -15, -16, 1}}) {
+        for (int[] pair : new int[][]{ { 6, 10, 8, 2 }, { -17, -15, -16, 1 } }) {
             NetworkGraph<Sample> tied = new NetworkGraph<>(definition);
-            tied.connectPath(List.of(new Sample(PackedPosition.of(pair[0], 64, 0)), new Sample(PackedPosition.of(pair[1], 64, 0))), node -> Map.of());
-            require(tied.nearest(PackedPosition.of(pair[2], 64, 0), pair[3]).orElseThrow().getPos()
-                            == PackedPosition.of(pair[1], 64, 0), "equal-distance visitation order changed");
+            tied.connectPath(List.of(new Sample(PackedPosition.of(pair[0], 64, 0)), new Sample(PackedPosition.of(pair[1], 64, 0))),
+                    node -> Map.of());
+            require(tied.nearest(PackedPosition.of(pair[2], 64, 0), pair[3]).orElseThrow().getPos() == PackedPosition.of(pair[1], 64, 0),
+                    "equal-distance visitation order changed");
         }
     }
 
@@ -397,7 +504,7 @@ public final class NetworkTest {
         graph.onChange(published::add);
         GraphChange deletion = graph.apply(false, List.of(separate), List.of(new GraphSnapshot<>(survivor, List.of())));
         require(graph.size() == 0 && deletion.removedScopeIds().equals(Set.of(survivor))
-                        && published.equals(List.of(deletion)),
+                && published.equals(List.of(deletion)),
                 "empty replacement published only the present component's deletion");
         require(graph.apply(false, List.of(separate), List.of()) == GraphChange.noop(),
                 "deleting an absent component was a no-op");
@@ -413,7 +520,7 @@ public final class NetworkTest {
         UUID tx = UUID.randomUUID();
         long position = PackedPosition.of(1, 64, 0);
         var node = new GraphSnapshot.Entry<>(new Sample(position), new long[0], Map.of());
-        var invalid = new GraphSnapshot.Entry<>(new Sample(position + 1), new long[] {position}, Map.of());
+        var invalid = new GraphSnapshot.Entry<>(new Sample(position + 1), new long[]{ position }, Map.of());
         var first = new GraphReplica.Part<>(GraphReplica.Mode.SNAPSHOT, tx, 0, 2,
                 List.of(new GraphSnapshot<>(id, List.of(node))), List.of());
         var last = new GraphReplica.Part<>(GraphReplica.Mode.SNAPSHOT, tx, 1, 2,
@@ -433,11 +540,44 @@ public final class NetworkTest {
                 "replication retained empty replacement");
     }
 
+    private static void partialDeltas(NetworkDefinition<Sample> definition, RecordType<Label> local, boolean extraRoad) {
+        var graph = new NetworkGraph<>(definition);
+        graph.connectPath(List.of(new Sample(1), new Sample(2)), node -> Map.of());
+        graph.connectPath(List.of(new Sample(3), new Sample(4)), node -> Map.of());
+        graph.setRecord(1, LABEL, new Label("west", "town"));
+        graph.setRecord(3, LABEL, new Label("east", "town"));
+        var privateLabel = new Label("local", "town");
+        graph.setRecord(2, local, privateLabel);
+        if (extraRoad) graph.connectPath(List.of(new Sample(7), new Sample(8), new Sample(9)), node -> Map.of());
+        var retained = graph.component(1);
+        var unchanged = graph.node(1).orElseThrow();
+        UUID id = graph.component(3).id();
+        var overlap = new GraphSnapshot<>(id, List.of(new GraphSnapshot.Entry<>(new Sample(1), new long[0], Map.of())));
+        expectFailure(() -> graph.apply(false, List.of(), List.of(overlap)));
+        var conflict = new GraphSnapshot<>(id, List.of(
+                new GraphSnapshot.Entry<>(new Sample(5), new long[0], Map.of(LABEL, new Label("west", "town")))));
+        expectFailure(() -> graph.apply(false, List.of(), List.of(conflict)));
+        require(graph.size() == (extraRoad ? 7 : 4) && graph.node(3).isPresent(), "invalid partial delta removed existing nodes");
+        var replacement = new GraphSnapshot<>(id, List.of(
+                new GraphSnapshot.Entry<>(new Sample(5), new long[0], Map.of(LABEL, new Label("east", "town")))));
+        var change = graph.apply(false, List.of(), List.of(replacement));
+        require(change.updatedScopeIds().equals(Set.of(id)) && change.removedScopeIds().isEmpty(), "reported untouched components");
+        require(graph.component(1) == retained && graph.findPath(1, 2).size() == 2 && graph.nearby(1, 0).equals(List.of(unchanged)),
+                "lost retained component, edge or chunk");
+        require(graph.records().get(2, local).orElseThrow().equals(privateLabel)
+                && graph.records().indexed(LABEL, SIGN, "west").contains(1L)
+                && graph.records().indexed(LABEL, GROUP, "town").size() == 2, "lost retained records");
+        require(graph.node(1).orElseThrow() == unchanged && graph.size() == (extraRoad ? 6 : 3) && graph.node(3).isEmpty(),
+                "partial delta affected unrelated components");
+        require(graph.records().indexed(LABEL, SIGN, "east").contains(5L) && graph.nearby(5, 0).size() == 1,
+                "partial delta left stale indexes");
+    }
+
     private static void lazyRecords() throws ReflectiveOperationException {
         RecordStore store = new RecordStore();
         require(store.get(0, LABEL).isEmpty() && store.keys(LABEL, SIGN).isEmpty()
-                        && store.indexed(LABEL, GROUP, "missing").isEmpty() && !store.remove(0, LABEL)
-                        && !store.set(0, LABEL, null),
+                && store.indexed(LABEL, GROUP, "missing").isEmpty() && !store.remove(0, LABEL)
+                && !store.set(0, LABEL, null),
                 "reads and removals against absent columns returned empty");
         var columns = RecordStore.class.getDeclaredField("columns");
         columns.setAccessible(true);
@@ -445,7 +585,7 @@ public final class NetworkTest {
         expectFailure(() -> store.keys(LABEL, new RecordType.Index<>("foreign", false, Label::group)));
         store.set(0, LABEL, new Label("here", "west"));
         require(store.keys(LABEL, SIGN).equals(Set.of("here"))
-                        && store.snapshot(0, true).equals(Map.of(LABEL, new Label("here", "west"))),
+                && store.snapshot(0, true).equals(Map.of(LABEL, new Label("here", "west"))),
                 "first stored value populated the column and indexes");
     }
 
@@ -473,8 +613,8 @@ public final class NetworkTest {
             long a = PackedPosition.of(i * 4, 64, 0);
             long b = PackedPosition.of(i * 4 + 1, 64, 0);
             snapshots.add(new GraphSnapshot<>(new UUID(0, i), List.of(
-                    new GraphSnapshot.Entry<>(new Sample(a), new long[] {b}, Map.of()),
-                    new GraphSnapshot.Entry<>(new Sample(b), new long[] {a}, Map.of()))));
+                    new GraphSnapshot.Entry<>(new Sample(a), new long[]{ b }, Map.of()),
+                    new GraphSnapshot.Entry<>(new Sample(b), new long[]{ a }, Map.of()))));
         }
         var packed = GraphReplica.split(GraphReplica.Mode.SNAPSHOT, snapshots, List.of(), 1200);
         require(packed.size() == 1 && packed.get(0).components().size() == 600, "small components share a part");
@@ -519,8 +659,16 @@ public final class NetworkTest {
         require(notifications.size() == 1, "record no-op does not notify listeners");
     }
 
-    private static void metadataReplication(NetworkDefinition<Sample> definition, RecordType<Label> local,
-            long a, long b, long c) {
+    private static void metadataReplication(NetworkDefinition<Sample> definition, RecordType<Label> local, long a, long b, long c) {
+        var positions = new HashSet<>(List.of(a, b, c));
+        var snapshot = GraphChange.metadata(Set.of(UUID.randomUUID()), positions);
+        positions.clear();
+        require(snapshot.recordPositions().equals(Set.of(a, b, c)), "metadata retained mutable positions");
+        try {
+            snapshot.recordPositions().remove(b);
+            throw new AssertionError("metadata snapshot was mutable");
+        } catch (UnsupportedOperationException expected) {
+        }
         NetworkGraph<Sample> source = new NetworkGraph<>(definition);
         source.connectPath(List.of(new Sample(a), new Sample(b), new Sample(c)), node -> Map.of());
         source.setRecords(LABEL, Map.of(a, new Label("home", "north"), c, new Label("end", "north")));
@@ -552,7 +700,7 @@ public final class NetworkTest {
         expectFailure(() -> copy.applyMetadata(List.of(duplicateKey)));
         expectFailure(() -> copy.applyMetadata(List.of(rows, rows)));
         expectFailure(() -> copy.applyMetadata(List.of(new GraphSnapshot<>(id, List.of(
-                new GraphSnapshot.Entry<>(new Sample(a), new long[] {b}, Map.of()))))));
+                new GraphSnapshot.Entry<>(new Sample(a), new long[]{ b }, Map.of()))))));
         expectFailure(() -> copy.applyMetadata(List.of(new GraphSnapshot<>(UUID.randomUUID(), rows.nodes()))));
         expectFailure(() -> copy.applyMetadata(List.of(new GraphSnapshot<>(id, List.of(
                 new GraphSnapshot.Entry<>(new Sample(a), new long[0], Map.of(local, secret)))))));

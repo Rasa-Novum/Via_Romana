@@ -16,8 +16,7 @@ public record MapArea(
         }
     }
 
-    public MapArea(
-            ResourceKey<Level> dimension, int worldMinX, int worldMinZ, int worldMaxX, int worldMaxZ) {
+    public MapArea(ResourceKey<Level> dimension, int worldMinX, int worldMinZ, int worldMaxX, int worldMaxZ) {
         this(
                 dimension,
                 new UUID(

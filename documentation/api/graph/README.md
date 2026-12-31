@@ -20,7 +20,7 @@ Register a [ChartingApi.Rule](../../../src/main/java/net/rasanovum/viaromana/api
 | --- | --- |
 | `supportsSurface(level, pos)` | Accept an additional surface. Core edit and reach checks still apply. |
 | `preview(level, graph, nodes)` | Inspect the immutable client proposal. Return a rejection `Component` or null. |
-| `observe(level, player, nodes)` | Record bounded observations from validated preprocessing on the server thread. |
+| `observe(level, player, nodes)` | Inspect the full immutable preview built from server-verified visits and their measured quality. Runs at sample 2 and every fifth sample, at most once per second at 20 TPS. |
 | `prepare(level, player, graph, nodes)` | Inspect verified server samples without mutating the graph. Return `Decision.allow()`, `Decision.deny(reason)` or `new Decision(null, updates)`. |
 | `clearClient()`, `clearPlayer(player)` | Release transient observations on reset or player cleanup. |
 

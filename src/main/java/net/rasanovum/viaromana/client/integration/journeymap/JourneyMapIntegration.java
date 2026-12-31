@@ -65,15 +65,19 @@ final class JourneyMapIntegration extends BakedExternalMapIntegration {
     }
 
     @Override
+    protected void updateDestinations(UUID scopeId, List<ExternalMapOverlayData.DestinationOverlay> destinations) {
+        removeDestinations(scopeId);
+        List<Displayable> displays = new ArrayList<>();
+        destinations.forEach(destination -> showDestination(destination, displays));
+        destinationDisplaysByScope.put(scopeId, displays);
+    }
+
+    @Override
     protected void apply(List<ExternalMapOverlayBaker.Update> updates) {
         for (ExternalMapOverlayBaker.Update network : updates) {
             UUID scopeId = network.network().id();
-            removeDestinations(scopeId);
             Map<ExternalMapPathTiles.PathTile, PathDisplay> pathDisplayables = pathDisplaysByScope.computeIfAbsent(scopeId, ignored -> new HashMap<>());
             network.pathTiles().forEach(tile -> showPathTile(network, tile, pathDisplayables));
-            List<Displayable> destinationDisplayables = new ArrayList<>();
-            network.network().destinations().forEach(destination -> showDestination(destination, destinationDisplayables));
-            destinationDisplaysByScope.put(scopeId, destinationDisplayables);
         }
     }
 

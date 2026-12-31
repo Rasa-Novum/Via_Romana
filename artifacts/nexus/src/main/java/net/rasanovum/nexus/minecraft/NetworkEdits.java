@@ -2,6 +2,7 @@ package net.rasanovum.nexus.minecraft;
 
 import io.netty.buffer.ByteBufUtil;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -41,8 +42,7 @@ public final class NetworkEdits {
         return start;
     }
 
-    private static void writeHeader(FriendlyByteBuf buffer, ResourceLocation action, ResourceKey<Level> dimension,
-                                    UUID request) {
+    private static void writeHeader(FriendlyByteBuf buffer, ResourceLocation action, ResourceKey<Level> dimension, UUID request) {
         buffer.writeResourceLocation(action);
         NetworkRuntime.writeDimension(buffer, dimension);
         buffer.writeUUID(request);
@@ -81,7 +81,16 @@ public final class NetworkEdits {
                 "edit", RequestPacket.class, RequestPacket::read, RequestPacket::handle);
         channel.clientbound(
                 "edit_result", ResultPacket.class, ResultPacket::read,
-                (packet, player) -> complete(PENDING.remove(packet.request()), new Result(packet.request(), packet.accepted())));
+                (packet, player) -> acknowledge(packet).thenAccept(result -> complete(PENDING.remove(result.request()), result)));
+    }
+
+    static CompletableFuture<Result> acknowledge(ResultPacket packet) {
+        // Edit actions may modify more than one network. Wait only for packets that preceded the acknowledgement.
+        var updates = NetworkRuntime.networks().stream()
+                .map(MinecraftNetwork::pendingPublications)
+                .toArray(CompletableFuture[]::new);
+        return CompletableFuture.allOf(updates)
+                .handle((ignored, error) -> new Result(packet.request(), error == null && packet.accepted()));
     }
 
     static void clearClient() {
@@ -113,7 +122,8 @@ public final class NetworkEdits {
     }
 
     public record RequestPacket(ResourceLocation action, ResourceKey<Level> dimension, UUID request, byte[] bytes)
-            implements RosettaPacket {
+            implements
+                RosettaPacket {
         static RequestPacket read(FriendlyByteBuf buffer) {
             NetworkCodec.bounded(buffer.readableBytes(), MAX_REQUEST_BYTES);
             return new RequestPacket(

@@ -24,7 +24,7 @@ final class TerrainTextureSpike {
         long left = x * span;
         long top = z * span;
         long area = 1L << (2 * level);
-        tree.visit( new TerrainPyramid.Bounds(left, top, left + span, top + span), level,
+        tree.visit(new TerrainPyramid.Bounds(left, top, left + span, top + span), level,
                 (key, cell) -> {
                     int px = Math.floorMod(key.x(), EDGE);
                     int pz = Math.floorMod(key.z(), EDGE);

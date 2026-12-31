@@ -2,6 +2,7 @@ import static net.rasanovum.viaromana.client.integration.ExternalMapPathTiles.ba
 import static net.rasanovum.viaromana.client.integration.ExternalMapPathTiles.changedTiles;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -14,6 +15,13 @@ import net.rasanovum.viaromana.map.PathRasterizer;
 public final class ExternalMapPathTilesTest {
     public static void main(String[] args) {
         visiblePixelsAndUnchangedSegments();
+        var path = new ArrayList<PathRasterizer.Segment>(network(segment(0, 0, 3, 0))) {
+            @Override
+            public boolean contains(Object segment) {
+                throw new AssertionError("Tile comparison scanned the segment list for membership");
+            }
+        };
+        check(changedTiles(path, path).isEmpty(), "Equal paths dirtied tiles");
         tilePixelOwnership();
         dirtyTileIncludesUnchangedSegments();
         claimTransfersOwnership();
@@ -48,7 +56,7 @@ public final class ExternalMapPathTilesTest {
         check(changedTiles(elevations, raised).equals(Set.of(new ExternalMapPathTiles.PathTile(0, 0))),
                 "Height edits replace the existing 2D tile");
 
-        for (int boundary : new int[] {-1, 511}) {
+        for (int boundary : new int[]{ -1, 511 }) {
             var crossing = segment(boundary - 2, boundary - 1, boundary + 2, boundary + 1);
             var endpoint = segment(boundary, boundary, boundary, boundary);
             var below = new PathRasterizer.Segment(new BlockPos(boundary - 1, 40, boundary), new BlockPos(boundary + 3, 40, boundary));
@@ -134,8 +142,7 @@ public final class ExternalMapPathTilesTest {
 
     private static void claimTransfersOwnership() {
         List<PathRasterizer.Segment> network = network(segment(0, 0, 3, 0));
-        ExternalMapPathTiles.BakedPathTile tile =
-                bakeTiles(network, changedTiles(List.of(), network)).get(0);
+        ExternalMapPathTiles.BakedPathTile tile = bakeTiles(network, changedTiles(List.of(), network)).get(0);
         NativeImage image = tile.image();
         tile.claim();
         tile.closeUnclaimed();

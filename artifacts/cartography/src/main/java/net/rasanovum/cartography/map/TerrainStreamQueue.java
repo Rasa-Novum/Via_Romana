@@ -77,8 +77,7 @@ public final class TerrainStreamQueue {
     private boolean cancelled;
     public volatile Throwable error;
 
-    public TerrainStreamQueue(Iterable<Source> sources, Function<Source, byte[]> reader,
-                              Executor executor, Budget budget) {
+    public TerrainStreamQueue(Iterable<Source> sources, Function<Source, byte[]> reader, Executor executor, Budget budget) {
         this.sources = sources.iterator();
         this.reader = reader;
         this.executor = executor;

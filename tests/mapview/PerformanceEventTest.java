@@ -21,7 +21,8 @@ public class PerformanceEventTest {
                 }
             }
             recording.disable("cartography.Operation");
-            try (var event = PerformanceEvent.start("disabled")) {}
+            try (var event = PerformanceEvent.start("disabled")) {
+            }
             recording.stop();
             recording.dump(file);
             var events = RecordingFile.readAllEvents(file).stream()

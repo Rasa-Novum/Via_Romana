@@ -85,8 +85,7 @@ final class AnvilRegion {
         }
     }
 
-    private static Chunk inflateZlib(Inflater inflater, byte[] src, int off, int len, byte[] scratch)
-            throws IOException, DataFormatException {
+    private static Chunk inflateZlib(Inflater inflater, byte[] src, int off, int len, byte[] scratch) throws IOException, DataFormatException {
         inflater.reset();
         inflater.setInput(src, off, len);
         byte[] dst = scratch;

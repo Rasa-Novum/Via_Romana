@@ -42,8 +42,7 @@ public abstract class MinecraftMixin {
 
         if (minecraft.hitResult instanceof BlockHitResult hit
                 && hit.getType() == HitResult.Type.BLOCK
-                && SignInteract.clicked(minecraft.level, hit.getBlockPos(), minecraft.player,
-                        viaromana_controlDown(minecraft))) {
+                && SignInteract.clicked(minecraft.player, hit.getBlockPos(), viaromana_controlDown(minecraft))) {
             viaromana_signAttackCancelled = true;
             cir.setReturnValue(false);
         }

@@ -12,7 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.rasanovum.viaromana.client.gui.GuiConstants;
 import org.jetbrains.annotations.Nullable;
 
-
 public class ActionButton extends CompatButton {
     public static final int ICON_WIDTH = 17;
     private static final int ICON_HEIGHT = 10;
@@ -49,7 +48,8 @@ public class ActionButton extends CompatButton {
         }
 
         if (this.active && this.isHovered()) {
-            GuiCompat.fill(guiGraphics, this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, GuiConstants.HOVER_BACKGROUND_COLOR);
+            GuiCompat.fill(guiGraphics, this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height,
+                    GuiConstants.HOVER_BACKGROUND_COLOR);
         }
 
         Font font = Minecraft.getInstance().font;

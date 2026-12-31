@@ -22,7 +22,7 @@ public final class BiomeRaster {
         }
     }
     public record Input(int x, int z, int edge, int sampleX, int sampleZ, int sampleEdge,
-                        int[] samples, Palette palette) {
+            int[] samples, Palette palette) {
         Input withSamples(int[] data, Palette materials) {
             return new Input(x, z, edge, sampleX, sampleZ, sampleEdge, data, materials);
         }
@@ -243,8 +243,11 @@ public final class BiomeRaster {
             int ground = biome & 255;
             int id = BiomePalette.idOf(sample);
             boolean aquatic = (biome & 0xff00) != 0;
-            int packed = submerged ? 48 : id < palette.swatches().length && palette.swatches()[id] != null
-                    ? sampleMacroCell(id, x, z, ground) : ground;
+            int packed = submerged
+                    ? 48
+                    : id < palette.swatches().length && palette.swatches()[id] != null
+                            ? sampleMacroCell(id, x, z, ground)
+                            : ground;
             if ((packed >>> 2) != WATER_COLOR_ID && sample != 0 && !submerged && !aquatic
                     && (packed >>> 2) == (ground >>> 2) && (packed & 3) == 1) {
                 int height = syntheticHeight(x, z);
@@ -298,8 +301,10 @@ public final class BiomeRaster {
             float w01 = (1 - u) * v;
             float w11 = u * v;
             short best = b00;
-            float weight = b00 == 0 ? -1 : w00 + (b00 == b10 ? w10 : 0) + (b00 == b01 ? w01 : 0)
-                    + (b00 == b11 ? w11 + diagonalBias(water(b00), b00, b10, b01) : 0);
+            float weight = b00 == 0
+                    ? -1
+                    : w00 + (b00 == b10 ? w10 : 0) + (b00 == b01 ? w01 : 0)
+                            + (b00 == b11 ? w11 + diagonalBias(water(b00), b00, b10, b01) : 0);
             if (b10 != 0 && b10 != b00) {
                 float next = w10 + (b10 == b01 ? w01 + diagonalBias(water(b10), b10, b00, b11) : 0)
                         + (b10 == b11 ? w11 : 0);

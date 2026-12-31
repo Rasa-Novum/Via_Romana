@@ -63,17 +63,11 @@ public final class Node extends NetworkNode {
         this.type = type != null ? type : NodeType.TELEPORT;
     }
 
-    public BlockPos getBlockPos() {
-        return BlockPos.of(getPos());
-    }
+    public BlockPos getBlockPos() { return BlockPos.of(getPos()); }
 
-    public float getQuality() {
-        return quality;
-    }
+    public float getQuality() { return quality; }
 
-    public NodeType getType() {
-        return type;
-    }
+    public NodeType getType() { return type; }
 
     @Override
     public Node detached() {

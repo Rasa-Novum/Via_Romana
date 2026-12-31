@@ -62,9 +62,7 @@ public class PathSceneManager {
 
     public static int getVignetteColor() { return INSTANCE.vignetteColor; }
 
-    public void setGlobalAlpha(float alpha) {
-        this.globalAlpha = alpha;
-    }
+    public void setGlobalAlpha(float alpha) { this.globalAlpha = alpha; }
 
     boolean isSceneFor(ClientLevel level) {
         return sceneLevel == level;
@@ -125,7 +123,8 @@ public class PathSceneManager {
             if (p.isRemoving) continue;
             boolean chunkLoaded = level.getChunkSource().hasChunk(p.pos.getX() >> 4, p.pos.getZ() >> 4);
             if (p.renderPos == null || (!p.isYFinalized && chunkLoaded)) {
-                double y = chunkLoaded ? RenderUtil.findSuitableYPosition(level, p.pos, NODE_RENDER_Y_OFFSET, 5, 5)
+                double y = chunkLoaded
+                        ? RenderUtil.findSuitableYPosition(level, p.pos, NODE_RENDER_Y_OFFSET, 5, 5)
                         : p.pos.getY() + NODE_RENDER_Y_OFFSET;
                 p.renderPos = new Vec3(p.pos.getX() + 0.5, y, p.pos.getZ() + 0.5);
                 if (chunkLoaded) p.isYFinalized = true;
@@ -181,8 +180,7 @@ public class PathSceneManager {
 
         float amplitude = (ALPHA_MAX - ALPHA_MIN) / 2f;
         float offset = ALPHA_MIN + amplitude;
-        float targetPulse =
-                selected ? (float) (Math.sin(animationTime * Math.PI * PULSE_SPEED) * amplitude + offset) : 1.0f;
+        float targetPulse = selected ? (float) (Math.sin(animationTime * Math.PI * PULSE_SPEED) * amplitude + offset) : 1.0f;
 
         p.pulseAlpha = Mth.lerp(RenderUtil.smoothingFactor(6.32f, dt), p.pulseAlpha, targetPulse);
     }
@@ -215,8 +213,9 @@ public class PathSceneManager {
         float alpha = baseAlpha;
         if (distance < NEAR_FADE_START)
             alpha *= (float) ((distance - NEAR_FADE_END) / (NEAR_FADE_START - NEAR_FADE_END));
-        else if (distance > RENDER_DISTANCE)
-            alpha *= (1.0f - Mth.clamp((float) (distance - RENDER_DISTANCE) / FADE_BUFFER, 0.0f, 1.0f));
+        else
+            if (distance > RENDER_DISTANCE)
+                alpha *= (1.0f - Mth.clamp((float) (distance - RENDER_DISTANCE) / FADE_BUFFER, 0.0f, 1.0f));
         return alpha;
     }
 

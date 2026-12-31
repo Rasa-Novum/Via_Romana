@@ -3,12 +3,12 @@ package net.rasanovum.viaromana.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.rasanovum.rosetta.util.RegistryCompat;
+import net.rasanovum.rosetta.util.WorldCompat;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class FadeManager {
@@ -26,9 +26,7 @@ public class FadeManager {
         active = false;
     }
 
-    public static boolean isActive() {
-        return active;
-    }
+    public static boolean isActive() { return active; }
 
     public static void startFade(int fadeUp, int hold, int fadeDown, int footstep) {
         fadeUpTicks = fadeUp;
@@ -76,19 +74,17 @@ public class FadeManager {
         if (player == null || level == null) return;
 
         BlockPos soundSource = player.getOnPos();
-        BlockState blockState = level.getBlockState(soundSource);
-        ResourceLocation soundId =
-                BuiltInRegistries.SOUND_EVENT.getKey(blockState.getSoundType().getStepSound());
-
-        if (soundId == null) {
-            soundId = RegistryCompat.getLocation("minecraft:block.grass.step");
+        SoundEvent sound = WorldCompat.stepSound(level, level.getBlockState(soundSource));
+        if (sound == null) {
+            sound = RegistryCompat.registryGet(BuiltInRegistries.SOUND_EVENT, RegistryCompat.getLocation("minecraft:block.grass.step"));
+            if (sound == null) return;
         }
 
         level.playLocalSound(
                 soundSource.getX(),
                 soundSource.getY(),
                 soundSource.getZ(),
-                RegistryCompat.registryGet(BuiltInRegistries.SOUND_EVENT, soundId),
+                sound,
                 SoundSource.BLOCKS,
                 0.2f,
                 1.0f,

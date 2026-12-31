@@ -14,4 +14,4 @@ Register shared types during common initialization and UI hooks on the client. S
 | Interrupt a fade teleport | [EncounterApi](api/travel/encounters.md) and [ambush example](api/examples/encounter.md) |
 | Customize editor pages, charting mode, node colours or edge styles | [Client hooks](api/client/README.md) |
 
-For standalone consumers, see [Nexus](../artifacts/nexus/README.md), [Cartography](../artifacts/cartography/README.md) and [Via Romapa overlays](../artifacts/via-romapa/README.md#client-overlays).
+For standalone consumers, see [Nexus](../artifacts/nexus/README.md) and [Cartography](../artifacts/cartography/README.md).

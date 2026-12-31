@@ -142,7 +142,8 @@ public final class TeleportJourneys {
                 case ARRIVED -> {
                     if (fadeFinished()) close();
                 }
-                case CLOSED -> {}
+                case CLOSED -> {
+                }
             }
         }
 

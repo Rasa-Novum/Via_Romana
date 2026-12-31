@@ -83,8 +83,7 @@ final class NodeEffects<N extends NetworkNode> {
         return radius;
     }
 
-    private PlayerEffects<N> update(PlayerEffects<N> playerEffects, NodeEffect<N> effect,
-                                    ServerPlayer player, Entity entity, N nearest) {
+    private PlayerEffects<N> update(PlayerEffects<N> playerEffects, NodeEffect<N> effect, ServerPlayer player, Entity entity, N nearest) {
         Entity previous = playerEffects == null ? null : playerEffects.entities().get(effect);
         if (previous != null && (previous != entity || nearest == null)) {
             leave(effect, player, previous, false);
@@ -95,8 +94,8 @@ final class NodeEffects<N extends NetworkNode> {
             playerEffects = new PlayerEffects<>(player, new IdentityHashMap<>());
             active.put(player.getUUID(), playerEffects);
         }
-        NodeEffect.Context<N> context =
-                new NodeEffect.Context<>(player, entity, (ServerLevel) EntityCompat.getPlayerServerLevel(player), nearest);
+        NodeEffect.Context<N> context = new NodeEffect.Context<>(player, entity, (ServerLevel) EntityCompat.getPlayerServerLevel(player),
+                nearest);
         if (playerEffects.entities().putIfAbsent(effect, entity) == null) {
             Map<Entity, Integer> counts = occupants.computeIfAbsent(effect, ignored -> new IdentityHashMap<>());
             counts.merge(entity, 1, Integer::sum);

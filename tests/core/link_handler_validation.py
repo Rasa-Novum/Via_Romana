@@ -64,10 +64,33 @@ STUBS = {
     "net/rasanovum/viaromana/map/PathMapBounds.java": """package net.rasanovum.viaromana.map;
         import java.util.Collection; public class PathMapBounds {
             public record Coverage(long chunks) {} public record MapBounds(Coverage coverage) {}
-            public static MapBounds calculateMapBounds(Collection<Long> nodes) { return new MapBounds(new Coverage(1)); }
+            public static long chunks = 1; public static MapBounds paddedBounds(int count) { return new MapBounds(new Coverage(chunks)); }
         }""",
     "net/rasanovum/viaromana/path/NodeType.java": "package net.rasanovum.viaromana.path; public class NodeType { public static final NodeType TELEPORT = new NodeType(), CHARTING_PREVIEW = new NodeType(); }",
-    "net/rasanovum/viaromana/path/ScopeNetwork.java": "package net.rasanovum.viaromana.path; public class ScopeNetwork {}",
+    "net/rasanovum/viaromana/path/ScopeNetwork.java": """package net.rasanovum.viaromana.path;
+        public class ScopeNetwork {
+            public static class PositionStats {
+                int count; public void add(net.minecraft.core.BlockPos p) { count++; }
+                public int bounds() { return count; }
+            }
+        }""",
+    "net/rasanovum/viaromana/path/PathMaps.java": """package net.rasanovum.viaromana.path;
+        import java.util.*;
+        public class PathMaps {
+            public static final List<Integer> batches = new ArrayList<>();
+            public static void preparePreview(net.minecraft.server.level.ServerLevel level, int bounds, List<Node.NodeData> added) {
+                batches.add(added.size());
+            }
+        }""",
+    "net/rasanovum/viaromana/api/charting/ChartingApi.java": """package net.rasanovum.viaromana.api.charting;
+        import net.rasanovum.viaromana.path.Node.NodeData;
+        import java.util.List;
+        public class ChartingApi {
+            public static List<NodeData> observed;
+            public static boolean hasRules() { return true; }
+            public static void observe(net.minecraft.server.level.ServerLevel level, net.minecraft.server.level.ServerPlayer player,
+                    List<NodeData> nodes) { observed = nodes; }
+        }""",
     "net/rasanovum/viaromana/path/Node.java": """package net.rasanovum.viaromana.path;
         import net.minecraft.core.BlockPos; public class Node {
             public record NodeData(BlockPos pos, float quality, NodeType type) { public static final int MAX_NODES = 4096; }

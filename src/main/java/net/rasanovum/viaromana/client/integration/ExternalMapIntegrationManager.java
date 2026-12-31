@@ -42,15 +42,11 @@ public final class ExternalMapIntegrationManager {
             var tile = ExternalMapPathTiles.PathTile.at(player.getBlockX(), player.getBlockZ());
             for (var integration : INTEGRATIONS.values()) integration.focus(tile);
         }
-        ClientGraphContext context = ClientGraphContext.getInstance();
         long revision = PathNetwork.TYPE.revision();
-        if (revision == lastPublishedRevision) {
-            return;
-        }
+        if (revision == lastPublishedRevision) return;
 
-        ClientGraphContext.TopologyChanges changes = context.getTopologyChanges(lastPublishedRevision);
-        ExternalMapOverlayData data = ExternalMapOverlayData.capture(
-                changes.changedScopeIds(), changes.deletedScopeIds(), changes.fullClear());
+        var changes = ClientGraphContext.getInstance().getTopologyChanges(lastPublishedRevision);
+        var data = ExternalMapOverlayData.capture(changes);
         for (BakedExternalMapIntegration integration : INTEGRATIONS.values()) {
             try {
                 integration.refresh(data);

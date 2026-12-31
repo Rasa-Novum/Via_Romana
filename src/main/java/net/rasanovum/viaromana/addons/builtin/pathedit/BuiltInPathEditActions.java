@@ -12,8 +12,7 @@ import net.rasanovum.viaromana.core.LinkHandler;
 
 public final class BuiltInPathEditActions {
     public enum Operation {
-        SEVER_NEAREST_NODE,
-        REMOVE_BRANCH
+        SEVER_NEAREST_NODE, REMOVE_BRANCH
     }
 
     public static final NetworkEdits.Action<Operation> EDIT = new NetworkEdits.Action<>(
@@ -38,7 +37,7 @@ public final class BuiltInPathEditActions {
                             || LinkHandler.canEditDestination(player, graph, position)) && graph.remove(position).changed();
                     case REMOVE_BRANCH ->
                         graph.removeBranch(position, pos -> graph.canEditNode(player, pos)
-                                        && graph.getDestination(pos).isEmpty())
+                                && graph.getDestination(pos).isEmpty())
                                 .changed();
                 };
             });

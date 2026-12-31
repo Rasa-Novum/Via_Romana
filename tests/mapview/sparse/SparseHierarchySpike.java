@@ -37,13 +37,13 @@ final class SparseHierarchySpike {
         }
         double buildMs = (System.nanoTime() - start) / 1e6;
         long used = memory() - before;
-        long[] known = {0};
+        long[] known = { 0 };
         tree.visit(new TerrainPyramid.Bounds(-20_001_000, -20_001_000, 20_001_000, 20_001_000), 12,
                 (key, cell) -> known[0] += cell.resolved().known());
         long expected = 5000L * 512 * 512;
         if (known[0] != expected) throw new AssertionError("Scattered coverage " + known[0]);
         long[] times = new long[1000];
-        int[] emitted = {0};
+        int[] emitted = { 0 };
         for (int i = 0; i < times.length; i++) {
             int x = random.nextInt(40_000_000) - 20_000_000;
             int z = random.nextInt(40_000_000) - 20_000_000;
@@ -91,7 +91,8 @@ final class SparseHierarchySpike {
             }
         }
         if (!reference.equals(world.get(region)) || !reference.biome().equals(initial.biome())
-                || reference.resolved().known() != 512 * 512) throw new AssertionError("Local reduction");
+                || reference.resolved().known() != 512 * 512)
+            throw new AssertionError("Local reduction");
         Arrays.sort(times);
         System.out.printf(Locale.ROOT, "localNodes=%d changedChunkBranchP99Ms=%.3f observedBlocks=%d%n",
                 local.size(), times[1980] / 1e6, reference.resolved().observed());

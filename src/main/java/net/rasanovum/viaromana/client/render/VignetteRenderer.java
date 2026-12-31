@@ -10,10 +10,9 @@ import net.rasanovum.viaromana.ViaRomanaConfig;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class VignetteRenderer {
-    private static final ResourceLocation VIGNETTE_TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/screens/overlay_vignette.png");
-    private static final ResourceLocation CHARTING_VIGNETTE_TEXTURE =
-            RegistryCompat.getLocation("via_romana:textures/screens/overlay_vignette_charting.png");
+    private static final ResourceLocation VIGNETTE_TEXTURE = RegistryCompat.getLocation("via_romana:textures/screens/overlay_vignette.png");
+    private static final ResourceLocation CHARTING_VIGNETTE_TEXTURE = RegistryCompat
+            .getLocation("via_romana:textures/screens/overlay_vignette_charting.png");
 
     public static void renderVignette(GuiGraphics guiGraphics) {
         Minecraft mc = Minecraft.getInstance();

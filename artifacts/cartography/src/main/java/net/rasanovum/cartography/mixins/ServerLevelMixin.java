@@ -47,10 +47,7 @@ public abstract class ServerLevelMixin implements ServerMapManagerHolder {
         cartography$mapManager = null;
     }
 
-    @Inject(
-            method =
-                    "onBlockStateChange(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V",
-            at = @At("HEAD"))
+    @Inject(method = "onBlockStateChange(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V", at = @At("HEAD"))
     private void cartography$blockChanged(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
         if (oldState == newState) return;
         ServerLevel world = (ServerLevel) (Object) this;
@@ -76,8 +73,7 @@ public abstract class ServerLevelMixin implements ServerMapManagerHolder {
         if (dimension.hasCeiling()) {
             if (pos.getY() >= WorldCompat.minBuildHeight(world) + dimension.logicalHeight()) return;
         } else {
-            Heightmap.Types type =
-                    Cartography.settings().allBlocks() ? Heightmap.Types.WORLD_SURFACE : Heightmap.Types.MOTION_BLOCKING;
+            Heightmap.Types type = Cartography.settings().allBlocks() ? Heightmap.Types.WORLD_SURFACE : Heightmap.Types.MOTION_BLOCKING;
             int surfaceY = levelChunk.getHeight(type, pos.getX() & 15, pos.getZ() & 15);
             if (pos.getY() < surfaceY - ChunkPixelRenderer.SURFACE_SCAN_DEPTH) return;
         }

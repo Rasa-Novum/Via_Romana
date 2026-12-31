@@ -1,4 +1,4 @@
-# Via Romana 3.0.0
+# Via Romana architecture
 
 Via Romana owns charting, sign links, groups and travel. It bundles [Nexus](../artifacts/nexus/README.md) for the graph and [Cartography](../artifacts/cartography/README.md) for terrain.
 
@@ -6,8 +6,9 @@ Via Romana owns charting, sign links, groups and travel. It bundles [Nexus](../a
 
 Loader entrypoints call `ViaRomana.bootstrap` to register permissions, graph actions, groups, travel defaults, assets and content. Client setup installs pickers, overlays and renderers separately.
 
-- [PacketRegistration.initCommon](../src/main/java/net/rasanovum/viaromana/network/PacketRegistration.java) registers server handlers and clientbound decoders on Via Romana's Rosetta 0.2.4 channel. `ClientPacketHandlers.register()` binds UI handlers on the client so dedicated servers never load screen classes.
-- `DestinationResponseS2C` and `GroupStore` use `PacketPages.split` to fit entries and framing within 512 KiB. The picker opens after consecutive pages for one network. Groups arrive parent first, with follow-up pages applied as upserts.
+- [PacketRegistration.initCommon](../src/main/java/net/rasanovum/viaromana/network/PacketRegistration.java) registers server handlers and clientbound decoders on Via Romana's Rosetta channel. `ClientPacketHandlers.register()` binds UI handlers on the client so dedicated servers never load screen classes.
+- At join, `DestinationModeS2C` tells the client whether ordinary signs can open from the synchronized graph. Local and server discovery both produce [DestinationOption](api/destinations/presentation.md#pickers) records. The server revalidates travel when the player selects one.
+- Server-discovered options arrive in consecutive `DestinationResponseS2C` pages for one network. These responses and `GroupStore` use `PacketPages.split` to fit entries and framing within 512 KiB. Groups arrive parent first, with follow-up pages applied as upserts.
 - Nexus uses the same `PacketPages.MAX_BYTES` limit for graph slices. The disk codec for `BufferCodec.nbt` reads and writes compounds through Rosetta's `NbtStreams`.
 
 ## Graph and groups
@@ -35,11 +36,15 @@ Graph writes update indexes, dirty the attachment and publish changes. When a pl
 ## Charting and travel
 
 - `ChartingSession` holds proposals separately from the replica. `ChartingService.EDIT` validates visits, prepares addon records and sign links, then commits them with the path. Only the matching acknowledgement clears a pending edit.
-- The client requests a graph snapshot per level session. `MinecraftNetwork` ignores stale sessions. `GraphReplica` applies complete batches. `whenReady()` completes after listeners run, even for an empty graph. World changes cancel pending waits.
+- The client requests a graph snapshot per level session. `MinecraftNetwork` ignores stale sessions. Nexus prepares large topology batches on a single worker and publishes them on the client in packet order. Edit acknowledgements wait for preceding publications. `whenReady()` completes after listeners run, even for an empty graph. World changes cancel pending waits.
 - `TravelService` resolves the departure, checks destinations and filters, then selects an executor before validating rules. `TeleportJourneys` rechecks delayed departures. Nexus handles walking input and camera cleanup. See [travel](api/travel/README.md).
 
 ## Terrain and overlays
 
-`PathMaps.SOURCE` and optional [Via Romapa](../artifacts/via-romapa/README.md) share one dimension store. Either source can authorize a region. Topology changes schedule preparation for affected scopes. `ViaRomapaOverlay` draws paths, previews and destinations on both exploration maps.
+Cartography shares terrain per dimension. Any registered source, including `PathMaps.SOURCE`, can authorize a region. Topology changes schedule preparation for affected scopes.
+
+Via Romana copies packed adjacency on the client thread and builds map nodes on the scene worker. With a registered road style provider, the client evaluates edges before handoff and compares styles again on record changes. Without a provider, sign edits retain the cached road geometry.
+
+Each path graph retains one ordered list of destination candidates for the last network visited. Discovery and map projection share it until the next graph change. They read current metadata and apply their own visibility rules. Access signs and grouped departures can contribute to an outline without being selectable.
 
 Keep world access and live graph views on the owning game thread. Hand detached snapshots to bounded workers. Disk, decoded RAM, GPU textures and queued work have [separate budgets](../artifacts/cartography/README.md#storage-and-budgets).

@@ -104,9 +104,6 @@ public final class TravelApi {
     }
 
     public enum TravelCancelReason {
-        INTERRUPTED,
-        PLAYER_DIED,
-        PLAYER_DISCONNECTED,
-        EXECUTOR_FAILED
+        INTERRUPTED, PLAYER_DIED, PLAYER_DISCONNECTED, EXECUTOR_FAILED
     }
 }

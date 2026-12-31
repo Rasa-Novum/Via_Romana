@@ -10,6 +10,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.rasanovum.rosetta.entrypoint.RosettaClientEntrypoint;
 import net.rasanovum.rosetta.entrypoint.RosettaCommonEntrypoint;
 import net.rasanovum.rosetta.event.ServerHooks;
+import net.rasanovum.rosetta.network.RosettaNetwork;
 
 import net.rasanovum.viaromana.addons.builtin.passive.speedboost.NodeProximitySpeedEffect;
 import net.rasanovum.viaromana.api.charting.ChartingApi;
@@ -17,9 +18,11 @@ import net.rasanovum.viaromana.api.travel.TravelApi.TravelCancelReason;
 import net.rasanovum.viaromana.command.ViaRomanaCommands;
 import net.rasanovum.viaromana.core.LinkHandler;
 import net.rasanovum.viaromana.network.ServerRequestValidator;
+import net.rasanovum.viaromana.network.packets.DestinationModeS2C;
 import net.rasanovum.viaromana.path.DestinationIconAssets;
 import net.rasanovum.viaromana.path.PathMaps;
 import net.rasanovum.viaromana.travel.TeleportJourneys;
+import net.rasanovum.viaromana.travel.TravelRegistry;
 import net.rasanovum.cartography.Cartography;
 
 public final class ViaRomanaEntrypoint implements RosettaCommonEntrypoint, ServerHooks.Callbacks {
@@ -31,6 +34,7 @@ public final class ViaRomanaEntrypoint implements RosettaCommonEntrypoint, Serve
     @Override
     public void onPlayerJoin(ServerPlayer player) {
         NodeProximitySpeedEffect.removeSpeedModifier(player);
+        RosettaNetwork.sendToPlayer(new DestinationModeS2C(TravelRegistry.supportsLocalPicker()), player);
     }
 
     @Override

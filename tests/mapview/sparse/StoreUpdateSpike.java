@@ -48,7 +48,7 @@ final class StoreUpdateSpike {
             for (int i = 0; i < times.length; i++) {
                 int r = random.nextInt(active.length), x = random.nextInt(32), z = random.nextInt(32);
                 var region = active[r];
-                byte[] data = chunk(random,60);
+                byte[] data = chunk(random, 60);
                 long t = System.nanoTime();
                 region.setWorldChunk(r * 32 + x, z, data);
                 if (!store.saveAll(List.of(region))) throw new AssertionError("Expected update");
@@ -65,16 +65,17 @@ final class StoreUpdateSpike {
             long written = submittedBytes(store) - initial;
             Arrays.sort(times);
             Arrays.sort(flush);
-            System.out.printf(Locale.ROOT,"updates=1024 localUpdateP50Ms=%.3f p99Ms=%.3f batchFlushP50Ms=%.3f maxMs=%.3f logicalMiB=%.2f fileMiB=%.2f ratio=%.2f%n",
-                    times[512]/1e6,times[1013]/1e6,flush[4]/1e6,flush[7]/1e6,logical/1048576.0,
-                    written/1048576.0,(double) written/logical);
+            System.out.printf(Locale.ROOT,
+                    "updates=1024 localUpdateP50Ms=%.3f p99Ms=%.3f batchFlushP50Ms=%.3f maxMs=%.3f logicalMiB=%.2f fileMiB=%.2f ratio=%.2f%n",
+                    times[512] / 1e6, times[1013] / 1e6, flush[4] / 1e6, flush[7] / 1e6, logical / 1048576.0,
+                    written / 1048576.0, (double) written / logical);
         }
-        try (var store = new TerrainSectionStore(target,identity)) {
+        try (var store = new TerrainSectionStore(target, identity)) {
             for (MapRegion expected : active) {
-                var actual = store.read(expected.x,expected.z);
+                var actual = store.read(expected.x, expected.z);
                 if (!actual.index().equals(expected.index())) throw new AssertionError("Reopen index");
-                for(int z=0; z<32; z++) for(int x=0; x<32; x++) {
-                    int worldX=expected.x*32+x;
+                for (int z = 0; z < 32; z++) for (int x = 0; x < 32; x++) {
+                    int worldX = expected.x * 32 + x;
                     if (!Arrays.equals(actual.getWorldChunk(worldX, z), expected.getWorldChunk(worldX, z))) {
                         throw new AssertionError("Reopen observed pixels");
                     }

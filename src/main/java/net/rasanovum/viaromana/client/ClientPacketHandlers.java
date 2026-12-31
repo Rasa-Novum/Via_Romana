@@ -8,21 +8,22 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.rasanovum.rosetta.network.RosettaNetwork;
 import net.rasanovum.rosetta.util.ClientCompat;
-import net.rasanovum.viaromana.addons.builtin.destination.teleportmap.TeleportMapScreen;
-import net.rasanovum.viaromana.api.client.travel.DestinationOption;
 import net.rasanovum.viaromana.api.client.travel.DestinationPickerContext;
+import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationOption;
 import net.rasanovum.viaromana.client.gui.ChartingScreen;
 import net.rasanovum.viaromana.client.gui.GroupManagementScreen;
 import net.rasanovum.viaromana.client.gui.WarpBlockScreen;
+import net.rasanovum.viaromana.core.SignInteract;
 import net.rasanovum.viaromana.group.GroupStore;
 import net.rasanovum.viaromana.network.PacketRegistration;
+import net.rasanovum.viaromana.network.packets.DestinationModeS2C;
 import net.rasanovum.viaromana.network.packets.DestinationResponseS2C;
 import net.rasanovum.viaromana.network.packets.GroupSyncS2C;
 import net.rasanovum.viaromana.network.packets.OpenChartingScreenS2C;
 import net.rasanovum.viaromana.network.packets.OpenGroupLedgerS2C;
 import net.rasanovum.viaromana.network.packets.OpenWarpBlockScreenS2C;
-import net.rasanovum.viaromana.network.packets.SignValidationResponseS2C;
 import net.rasanovum.viaromana.network.packets.TeleportFadeS2C;
+import net.rasanovum.viaromana.path.PathNetwork;
 
 public final class ClientPacketHandlers {
     private ClientPacketHandlers() {}
@@ -32,7 +33,7 @@ public final class ClientPacketHandlers {
         channel.clientHandler(OpenChartingScreenS2C.class, ClientPacketHandlers::openCharting);
         channel.clientHandler(OpenWarpBlockScreenS2C.class, ClientPacketHandlers::openWarpBlock);
         channel.clientHandler(TeleportFadeS2C.class, ClientPacketHandlers::startFade);
-        channel.clientHandler(SignValidationResponseS2C.class, ClientPacketHandlers::handleSignValidation);
+        channel.clientHandler(DestinationModeS2C.class, (packet, player) -> SignInteract.setLocalPicker(packet.localPicker()));
         channel.clientHandler(DestinationResponseS2C.class, ClientPacketHandlers::openDestinationPicker);
         channel.clientHandler(OpenGroupLedgerS2C.class, ClientPacketHandlers::openGroupLedger);
         channel.clientHandler(GroupSyncS2C.class, ClientPacketHandlers::applyGroupSync);
@@ -55,12 +56,6 @@ public final class ClientPacketHandlers {
         FadeManager.startFade(packet.fadeUpTicks(), packet.holdTicks(), packet.fadeDownTicks(), packet.footstepInterval());
     }
 
-    private static void handleSignValidation(SignValidationResponseS2C packet, Player player) {
-        if (ClientCompat.screen(Minecraft.getInstance()) instanceof TeleportMapScreen screen) {
-            screen.handleSignValidation(packet.nodePos(), packet.isValid());
-        }
-    }
-
     private static final List<DestinationOption> destinations = new ArrayList<>();
     private static UUID pendingNetwork;
 
@@ -80,14 +75,15 @@ public final class ClientPacketHandlers {
             clearDestinations();
             return;
         }
-        for (var d : packet.destinations()) {
-            destinations.add(new DestinationOption(d.position(), d.name(), d.distance(), d.icon(), d.presentationPayloads()));
-        }
+        destinations.addAll(packet.destinations());
         if (!packet.last()) return;
         var picker = new DestinationPickerContext(
-                List.copyOf(destinations), packet.signPos(), packet.sourceNodePos(), packet.networkId());
+                destinations, packet.signPos(), packet.sourceNodePos(), packet.networkId());
         clearDestinations();
-        ClientAddonRegistry.openDestinationPicker(picker);
+        Runnable open = () -> {
+            if (Minecraft.getInstance().player == player) ClientAddonRegistry.openDestinationPicker(picker);
+        };
+        if (!PathNetwork.TYPE.deferUntilPublished(open)) open.run();
     }
 
     private static void applyGroupSync(GroupSyncS2C packet, Player player) {

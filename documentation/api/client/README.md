@@ -18,7 +18,7 @@ Register these hooks in the client initializer after Via Romana installs its def
 
 ## Edge styles and node colours
 
-`MapStyleApi.register(provider)` adds a client-thread edge classifier. `dashed(graph, a, b)` receives packed endpoints in ascending order. Return true for dashes, false for solid or null to defer. Higher priority runs first, then ID. The fallback is solid.
+`MapStyleApi.register(provider)` adds a client-thread edge classifier. `dashed(graph, a, b)` receives packed endpoints in ascending order. Return true for dashes, false for solid or null to defer. Higher priority runs first, then ID. The fallback is solid. Providers can read the live graph, so a record edit can rerun them for every edge in the affected cached network. Keep this callback inexpensive.
 
 Read graph records during capture. Only the result reaches the map worker. For node RGB, call `ClientAddonRegistry.registerNodeColor(type, 0x33AAFF)`. Unknown types inherit the teleport colour, then white.
 
@@ -29,4 +29,4 @@ GroupEmblemClientApi.register(type, emblem ->
         new GroupEmblemClientApi.ResolvedTexture(texture, 32, 16));
 ```
 
-Return null for the default texture. `resolve(emblem).fitWithin(maxSize, minSide)` preserves aspect ratio until the shorter side reaches its minimum. See [emblem extraction](../group/README.md#emblems), [destination pickers](../destinations/presentation.md) and [exploration overlays](../../../artifacts/via-romapa/README.md#client-overlays).
+Return null for the default texture. `resolve(emblem).fitWithin(maxSize, minSide)` preserves aspect ratio until the shorter side reaches its minimum. See [emblem extraction](../group/README.md#emblems) and [destination pickers](../destinations/presentation.md).

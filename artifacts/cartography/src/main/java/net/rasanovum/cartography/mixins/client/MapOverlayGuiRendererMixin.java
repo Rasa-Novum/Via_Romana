@@ -33,7 +33,11 @@ abstract class MapOverlayGuiRendererMixin implements MapOverlayTarget.GuiTarget 
         renderState = state;
     }
 
+    //? if >=26.4 {
+    @Redirect(method = {"draw", "tryEnableScissor"}, at = @At(value = "FIELD",
+    //?} else {
     @Redirect(method = {"draw", "enableScissor"}, at = @At(value = "FIELD",
+    //?}
             target = "Lnet/minecraft/client/renderer/state/GameRenderState;windowRenderState:Lnet/minecraft/client/renderer/state/WindowRenderState;"))
     private WindowRenderState cartography$window(GameRenderState state) {
         return cartography$window == null ? state.windowRenderState : cartography$window;

@@ -140,6 +140,9 @@ public class ViaRomanaConfig extends MidnightConfig {
     @Entry(category = MAP, min = 0.5f, max = 10f, isSlider = true)
     public static float spline_animation_time = 2.0f;
 
+    @Entry(category = MAP, min = 2, max = 14, isSlider = true)
+    public static int map_atlas_max_rows = 14;
+
     @ServerSetting(disabledDescription = DISABLED_DESCRIPTION)
     @Entry(category = MAP, min = 0, max = 60, isSlider = true)
     public static volatile int map_refresh_interval = 10;

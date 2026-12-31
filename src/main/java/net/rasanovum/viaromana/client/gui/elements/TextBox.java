@@ -24,7 +24,7 @@ public class TextBox extends CompatEditBox {
     public void tick() {
         this.frame++;
     }
-    
+
     @Override
     protected void drawWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         if (!this.isVisible()) {
@@ -61,6 +61,7 @@ public class TextBox extends CompatEditBox {
             }
         }
 
-        GuiCompat.fill(guiGraphics, this.getX(), this.getY() + this.height - 1, this.getX() + this.width, this.getY() + this.height, GuiConstants.BORDER_COLOR_PRIMARY);
+        GuiCompat.fill(guiGraphics, this.getX(), this.getY() + this.height - 1, this.getX() + this.width, this.getY() + this.height,
+                GuiConstants.BORDER_COLOR_PRIMARY);
     }
 }

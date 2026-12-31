@@ -1,33 +1,34 @@
 package net.rasanovum.viaromana.client.gui;
 
 //? if >=26.1 {
-/*import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+/*import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.rasanovum.rosetta.client.render.TexturedQuadEmitter;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.rasanovum.rosetta.client.render.CompatGuiElementRenderState;
 import org.joml.Matrix3x2f;
 
 import java.util.List;
 
 record MapMarkerBatchRenderState(
-        RenderPipeline pipeline,
         TextureSetup textureSetup,
         Matrix3x2f pose,
         List<MapDestinationOverlay.MarkerDrawCall> calls,
         ScreenRectangle scissorArea,
         ScreenRectangle bounds
-) implements GuiElementRenderState {
+) implements CompatGuiElementRenderState {
     MapMarkerBatchRenderState(
-            RenderPipeline pipeline,
             TextureSetup textureSetup,
             Matrix3x2f pose,
             List<MapDestinationOverlay.MarkerDrawCall> calls,
             ScreenRectangle scissorArea
     ) {
-        this(pipeline, textureSetup, pose, calls, scissorArea, calculateBounds(pose, calls, scissorArea));
+        this(textureSetup, pose, calls, scissorArea, calculateBounds(pose, calls, scissorArea));
     }
+
+    private static final Pipeline GUI_PIPELINE = new Pipeline(MapMarkerCompat.MARKER_PIPELINE);
+
+    @Override public Pipeline guiPipeline() { return GUI_PIPELINE; }
 
     @Override
     public void buildVertices(VertexConsumer vertices) {

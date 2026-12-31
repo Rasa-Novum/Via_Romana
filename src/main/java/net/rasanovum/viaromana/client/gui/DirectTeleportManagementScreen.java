@@ -7,6 +7,7 @@ import net.rasanovum.rosetta.util.RegistryCompat;
 import net.minecraft.client.gui.GuiGraphics;
 import net.rasanovum.rosetta.client.gui.MouseInput;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -14,7 +15,6 @@ import net.rasanovum.viaromana.client.map.MapScope;
 import net.rasanovum.cartography.client.map.MapViewportConfig;
 
 import java.awt.geom.Point2D;
-import java.util.Set;
 import java.util.UUID;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
@@ -39,7 +39,8 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
             @Override
             public void render(MapOverlayContext context) {
                 MapDestinationOverlay.renderStaticDestinations(context.graphics(), context.renderer(), context.viewport(),
-                        viewport.scope().elements(), sourceNodePos, revealedDestinations()::contains, viewport.unfoldedGroups(), MARKER_SIZE);
+                        viewport.scope().elements(), sourceNodePos, revealedDestinations(), viewport.unfoldedGroups(),
+                        MARKER_SIZE);
                 viewport.renderPlayerMarker(context.graphics());
                 renderSelectedMarker(context.graphics());
             }
@@ -51,10 +52,8 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
 
             @Override
             public boolean onPrimaryClick(MapViewport frame, double mouseX, double mouseY, int modifiers) {
-                Set<BlockPos> revealed = revealedDestinations();
-                MapScope.MapElement.DirectDestination destination =
-                        viewport.findDestinationAt(mouseX, mouseY, revealed::contains);
-                if (destination != null) {
+                var hit = viewport.findElementAt(mouseX, mouseY, revealedDestinations());
+                if (hit instanceof MapScope.DestinationMarker destination) {
                     BlockPos target = destination.position();
                     setSelectedTarget(target.equals(selectedTarget) ? null : target);
                     return true;
@@ -65,8 +64,7 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
                     setSelectedTarget(null);
                     return true;
                 }
-                MapScope.MapElement.Group group = viewport.findGroupAt(mouseX, mouseY, revealed::contains);
-                if (group != null) {
+                if (hit instanceof MapScope.GroupMarker group) {
                     viewport.zoomToGroup(group);
                     return true;
                 }
@@ -84,7 +82,7 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         if (!viewport.refreshScope()) {
             parent.openDestinationPage();
             return;
@@ -93,7 +91,7 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
 
         viewport.render(guiGraphics, 1.0f, mouseX, mouseY, 0.0f, this::applyInitialZoomIfNeeded);
 
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        super.drawScreen(guiGraphics, mouseX, mouseY, partialTick);
     }
 
     private void renderSelectedMarker(GuiGraphics guiGraphics) {
@@ -116,15 +114,15 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
         MapSurface surface = viewport.surface();
         MapViewport view = surface == null ? null : surface.viewport();
         MapCoordinateSystem.MapRenderInfo info = view == null ? null : view.info();
-        return selectedTarget == null || info == null || surface.alpha() <= 0.05F
-                ? null : new Point2D.Float(info.screenX(selectedTarget), info.screenY(selectedTarget));
+        return selectedTarget == null || info == null || !MapViewport.isMarkerVisible(surface.alpha())
+                ? null
+                : new Point2D.Float(info.screenX(selectedTarget), info.screenY(selectedTarget));
     }
 
     private void renderHoverTooltip(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        Set<BlockPos> revealed = revealedDestinations();
-        MapScope.MapElement hovered = viewport.findElementAt(mouseX, mouseY, revealed::contains);
+        MapScope.MapElement hovered = viewport.findElementAt(mouseX, mouseY, revealedDestinations());
         if (hovered != null) {
-            GuiCompat.renderTooltip(guiGraphics, font, Component.literal(hovered.label()), mouseX, mouseY);
+            GuiCompat.renderTooltip(guiGraphics, font, Component.literal(hovered.name()), mouseX, mouseY);
         }
     }
 
@@ -151,8 +149,8 @@ public class DirectTeleportManagementScreen extends ParchmentScreen {
         parent.applyDirectTeleportTarget(target);
     }
 
-    private Set<BlockPos> revealedDestinations() {
-        return viewport.surface().renderer().revealedPositions(1.0f);
+    private Predicate<BlockPos> revealedDestinations() {
+        return viewport.surface().renderer().revealedAt(1.0f);
     }
 
     private void applyInitialZoomIfNeeded() {

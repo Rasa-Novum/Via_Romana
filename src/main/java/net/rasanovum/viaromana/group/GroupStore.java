@@ -46,13 +46,11 @@ public final class GroupStore {
         markDirtyAndSync(level, GroupSyncS2C.Mode.UPSERT, null, changed);
     }
 
-    public static void markDirtyAndSyncDelete(
-            ServerLevel level, UUID deletedId, List<Group> reparentedChildren) {
+    public static void markDirtyAndSyncDelete(ServerLevel level, UUID deletedId, List<Group> reparentedChildren) {
         markDirtyAndSync(level, GroupSyncS2C.Mode.DELETE, deletedId, reparentedChildren);
     }
 
-    private static void markDirtyAndSync(ServerLevel level, GroupSyncS2C.Mode mode,
-                                         @Nullable UUID deletedId, Collection<Group> changed) {
+    private static void markDirtyAndSync(ServerLevel level, GroupSyncS2C.Mode mode, @Nullable UUID deletedId, Collection<Group> changed) {
         ATTACHMENT.markDirty(level);
         send(level, level.players(), mode, deletedId, changed);
     }
@@ -65,8 +63,7 @@ public final class GroupStore {
         send(level, List.of(player), GroupSyncS2C.Mode.SNAPSHOT, null, server(level).all());
     }
 
-    private static void send(ServerLevel level, List<ServerPlayer> recipients, GroupSyncS2C.Mode mode,
-                             @Nullable UUID deletedId, Collection<Group> groups) {
+    private static void send(ServerLevel level, List<ServerPlayer> recipients, GroupSyncS2C.Mode mode, @Nullable UUID deletedId, Collection<Group> groups) {
         if (recipients.isEmpty()) return;
         GroupRegistry registry = server(level);
         // Send parents first because each page is applied before the next one arrives.
@@ -82,11 +79,7 @@ public final class GroupStore {
         }
     }
 
-    public static void applyClientSync(
-            ResourceKey<Level> dimension,
-            GroupSyncS2C.Mode mode,
-            @Nullable UUID deletedId,
-            List<Group> groups) {
+    public static void applyClientSync(ResourceKey<Level> dimension, GroupSyncS2C.Mode mode, @Nullable UUID deletedId, List<Group> groups) {
         if (mode == GroupSyncS2C.Mode.SNAPSHOT) {
             ATTACHMENT.applyClientSnapshot(dimension, registry -> registry.replaceAll(groups));
             return;
@@ -104,14 +97,14 @@ public final class GroupStore {
     }
 
     /** Destinations inherit the dissolved group's parent, or lose membership at the root. */
-    public static void reassignDestinationsOnDissolve(
-            ServerLevel level, UUID dissolvedId, @Nullable Group newParent) {
+    public static void reassignDestinationsOnDissolve(ServerLevel level, UUID dissolvedId, @Nullable Group newParent) {
         PathGraph graph = PathNetwork.TYPE.server(level);
         var members = graph.records().indexed(PathNetwork.DESTINATION, PathNetwork.GROUP, dissolvedId);
-        DestinationSettings.GroupRef replacement =
-                newParent == null ? null : new DestinationSettings.GroupRef(newParent.id(), newParent.name());
+        DestinationSettings.GroupRef replacement = newParent == null
+                ? null
+                : new DestinationSettings.GroupRef(newParent.id(), newParent.name());
         Map<Long, DestinationMetadata> updates = new HashMap<>();
-        for (var iterator = members.iterator(); iterator.hasNext(); ) {
+        for (var iterator = members.iterator(); iterator.hasNext();) {
             long pos = iterator.nextLong();
             graph.getDestination(pos).ifPresent(meta -> updates.put(
                     pos,

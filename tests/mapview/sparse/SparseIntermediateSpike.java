@@ -75,10 +75,10 @@ final class SparseIntermediateSpike {
             int index = ids <= 256 ? payload.get() & 255 : payload.getShort() & 65535;
             int chunk = (i / 128) * 32 + (i % 64) / 2;
             if (!known.get(chunk)) sums[i] = TerrainPyramid.Cell.EMPTY;
-            else sums[i] = sampleCache.computeIfAbsent(palette[index], id ->
-                    TerrainPyramid.Cell.resolve(
-                            new TerrainPyramid.Sample(id * 0x8273b1 & 0xffffff, (id & 32768) != 0, 0),
-                            TerrainPyramid.Sum.EMPTY));
+            else
+                sums[i] = sampleCache.computeIfAbsent(palette[index], id -> TerrainPyramid.Cell.resolve(
+                        new TerrainPyramid.Sample(id * 0x8273b1 & 0xffffff, (id & 32768) != 0, 0),
+                        TerrainPyramid.Sum.EMPTY));
         }
         for (int chunk = charted.nextSetBit(0); chunk >= 0; chunk = charted.nextSetBit(chunk + 1)) {
             byte[] detail = new byte[384];
@@ -111,7 +111,7 @@ final class SparseIntermediateSpike {
         if (Files.exists(target)) throw new IOException("Existing benchmark store");
         long start = System.nanoTime();
         try (var input = new RandomAccessFile(args[0], "r");
-             var store = SectionStoreSpike.open(target)) {
+                var store = SectionStoreSpike.open(target)) {
             var offsets = new TreeMap<Long, Long>();
             while (input.getFilePointer() < input.length()) {
                 long offset = input.getFilePointer();
@@ -157,12 +157,13 @@ final class SparseIntermediateSpike {
             for (Level level : levels) {
                 var keys = new ArrayList<>(level.map.keySet());
                 long[] times = new long[100];
-                int[] populated = {0};
+                int[] populated = { 0 };
                 for (int i = 0; i < times.length; i++) {
                     long t = System.nanoTime();
                     var block = TerrainBlock.decode(level.map.get(keys.get(i % keys.size())), 1);
                     times[i] = System.nanoTime() - t;
-                    for (int z = 0; z < EDGE; z++) for (int x = 0; x < EDGE; x++) if (block.get(x,z).resolved().known() != 0) populated[0]++;
+                    for (int z = 0; z < EDGE; z++)
+                        for (int x = 0; x < EDGE; x++) if (block.get(x, z).resolved().known() != 0) populated[0]++;
                 }
                 Arrays.sort(times);
                 System.out.printf(Locale.ROOT, "step=%d blockEdge=%d lookupDecodeP50Ms=%.3f p99Ms=%.3f populated=%d%n",

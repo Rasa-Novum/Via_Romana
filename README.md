@@ -1,8 +1,8 @@
 <p align="center"><img src="https://i.imgur.com/fJ1HxSM.png" width="200" height="200"></p>
 
 <h1 align="center">Via Romana<br>
-<a href="https://www.curseforge.com/minecraft/mc-mods/via-romana"><img src="https://img.shields.io/badge/CurseForge-1.18.2--26.3-orange"></a>
-<a href="https://modrinth.com/mod/via-romana"><img src="https://img.shields.io/badge/Modrinth-1.18.2--26.3-green"></a>
+<a href="https://www.curseforge.com/minecraft/mc-mods/via-romana"><img src="https://img.shields.io/badge/CurseForge-1.18.2--26.4-orange"></a>
+<a href="https://modrinth.com/mod/via-romana"><img src="https://img.shields.io/badge/Modrinth-1.18.2--26.4-green"></a>
 <a href="https://twitter.com/Rasa_Novum"><img src="https://img.shields.io/badge/Socials-Xitter-black"></a>
 <a href="https://discord.gg/WGh4mq6W5U"><img src="https://img.shields.io/badge/Socials-Discord-5865F2"></a>
 </h1>
@@ -25,4 +25,4 @@ Rasa Novum's Via Romana lets players fast travel (or auto-walk) between destinat
 | 1.18.2, 1.19.2 | Forge | 17 |
 | 1.20.1 | Fabric, Forge | 17 |
 | 1.21.1 | Fabric, NeoForge | 21 |
-| 26.1, 26.2, 26.3 | Fabric, NeoForge | 25 |
+| 26.1, 26.2, 26.3, 26.4.x | Fabric, NeoForge | 25 |

@@ -28,7 +28,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.rasanovum.rosetta.client.render.CompatGuiElementRenderState;
 import net.rasanovum.cartography.mixins.client.GuiGraphicsAccessor;
 import net.rasanovum.rosetta.client.render.GpuCompat;
 import net.rasanovum.rosetta.util.RegistryCompat;
@@ -432,8 +432,10 @@ final class MapVectorRenderer {
     }
     //?} else {
     /*private record VectorRenderState(Matrix3x2fc pose, List<Vertex> vertices,
-                                     ScreenRectangle scissorArea) implements GuiElementRenderState {
-        @Override public RenderPipeline pipeline() { return PIPELINE; }
+                                     ScreenRectangle scissorArea) implements CompatGuiElementRenderState {
+        private static final Pipeline GUI_PIPELINE = new Pipeline(PIPELINE);
+
+        @Override public Pipeline guiPipeline() { return GUI_PIPELINE; }
         @Override public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
         @Override public ScreenRectangle bounds() { return scissorArea; }
 
@@ -448,8 +450,10 @@ final class MapVectorRenderer {
     private record BlitRenderState(Matrix3x2fc pose, GpuTextureView textureView,
                                    float x0, float y0, float x1, float y1,
                                    float u0, float vBottom, float u1, float vTop,
-                                   ScreenRectangle scissorArea) implements GuiElementRenderState {
-        @Override public RenderPipeline pipeline() { return BLIT_PIPELINE; }
+                                   ScreenRectangle scissorArea) implements CompatGuiElementRenderState {
+        private static final Pipeline GUI_PIPELINE = new Pipeline(BLIT_PIPELINE);
+
+        @Override public Pipeline guiPipeline() { return GUI_PIPELINE; }
         @Override public TextureSetup textureSetup() {
             return TextureSetup.singleTexture(textureView, MapRgbaTexture.sampler(false));
         }

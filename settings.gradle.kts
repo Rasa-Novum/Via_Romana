@@ -20,18 +20,19 @@ plugins {
 
 rootProject.name = "via-romana"
 
-include(":nexus", ":nexus:core", ":cartography", ":via-romapa")
+include(":nexus", ":nexus:core", ":cartography")
 project(":nexus").projectDir = file("artifacts/nexus")
 project(":nexus:core").projectDir = file("artifacts/nexus/core")
 project(":cartography").projectDir = file("artifacts/cartography")
-project(":via-romapa").projectDir = file("artifacts/via-romapa")
 
 stonecutter {
-    for (module in listOf(rootProject, project(":nexus"), project(":cartography"), project(":via-romapa"))) {
+    for (module in listOf(rootProject, project(":nexus"), project(":cartography"))) {
         create(module.path.removePrefix(":")) {
+            val script = if (module == rootProject) "build.mod.gradle.kts" else "../build.library.gradle.kts"
             fun match(version: String, vararg loaders: String) = loaders.forEach { loader ->
-                version("$version-$loader", version).buildscript("build.$loader.gradle.kts")
+                version("$version-$loader", version).buildscript(script)
             }
+            match("26.4", "fabric", "neoforge")
             match("26.3", "fabric", "neoforge")
             match("26.2", "fabric", "neoforge")
             match("26.1", "fabric", "neoforge")

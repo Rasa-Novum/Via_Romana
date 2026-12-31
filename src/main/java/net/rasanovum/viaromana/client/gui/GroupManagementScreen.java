@@ -1,5 +1,7 @@
 package net.rasanovum.viaromana.client.gui;
 
+import static net.rasanovum.rosetta.client.gui.GuiCompat.setVisible;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -244,7 +246,7 @@ public class GroupManagementScreen extends ParchmentScreen {
 
     private static void show(boolean shown, AbstractWidget... widgets) {
         for (AbstractWidget widget : widgets) {
-            widget.visible = shown;
+            setVisible(widget, shown);
             widget.active = shown;
         }
     }
@@ -345,14 +347,14 @@ public class GroupManagementScreen extends ParchmentScreen {
 
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         syncFromStoreIfChanged();
 
         Component heading = draft == null ? title : Component.translatable(
                 draft.id != null ? "gui.viaromana.group_edit.title" : "gui.viaromana.group_create.title");
         renderEditorFrame(guiGraphics, mouseX, mouseY, partialTick, heading, draft != null);
 
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        super.drawScreen(guiGraphics, mouseX, mouseY, partialTick);
 
         if (draft == null) treeWidget.renderTooltip(guiGraphics, mouseX, mouseY);
     }

@@ -16,9 +16,7 @@ public final class TerrainSectionCodec {
 
     public record SparseRaster(BitSet coverage, ByteBuffer input) {}
 
-    public static byte[] encodeSparse(long revision, BitSet coverage, int maskBytes, int headerBytes,
-                                      int rasterBytes, Consumer<ByteBuffer> header,
-                                      BiConsumer<ByteBuffer, Integer> raster) throws IOException {
+    public static byte[] encodeSparse(long revision, BitSet coverage, int maskBytes, int headerBytes, int rasterBytes, Consumer<ByteBuffer> header, BiConsumer<ByteBuffer, Integer> raster) throws IOException {
         var raw = ByteBuffer.allocate(maskBytes + headerBytes + coverage.cardinality() * rasterBytes);
         raw.put(Arrays.copyOf(coverage.toByteArray(), maskBytes));
         if (header != null) header.accept(raw);
@@ -28,8 +26,7 @@ public final class TerrainSectionCodec {
         return encode(revision, raw.array());
     }
 
-    public static SparseRaster decodeSparse(byte[] encoded, int maskBytes, int headerBytes,
-                                            int rasterBytes) throws IOException {
+    public static SparseRaster decodeSparse(byte[] encoded, int maskBytes, int headerBytes, int rasterBytes) throws IOException {
         int prefix = maskBytes + headerBytes;
         byte[] raw = decode(encoded, prefix + maskBytes * 8 * rasterBytes);
         if (raw.length < prefix) throw new IOException("Incomplete sparse raster");

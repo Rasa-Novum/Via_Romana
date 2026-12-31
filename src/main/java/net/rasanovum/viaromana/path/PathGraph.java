@@ -12,10 +12,14 @@ import net.rasanovum.viaromana.ViaRomanaPermissions;
 public final class PathGraph extends NetworkGraph<Node> {
     private final Map<UUID, ScopeNetwork> scopes = new HashMap<>();
     private long topologyRevision;
+    private Destinations lastDestinations;
+
+    private record Destinations(UUID scope, List<Node> nodes) {}
 
     public PathGraph() {
         super(PathNetwork.DEFINITION);
         onChange(change -> {
+            lastDestinations = null;
             if (change.topologyChanged()) {
                 topologyRevision++;
                 change.removedScopeIds().forEach(scopes::remove);
@@ -54,6 +58,14 @@ public final class PathGraph extends NetworkGraph<Node> {
                 : node(positions.iterator().nextLong());
     }
 
+    public List<Node> destinationNodes(ScopeNetwork scope) {
+        if (lastDestinations == null || !lastDestinations.scope().equals(scope.id())) {
+            var nodes = nodesWithRecord(scope.id(), PathNetwork.DESTINATION);
+            lastDestinations = new Destinations(scope.id(), Collections.unmodifiableList(nodes));
+        }
+        return lastDestinations.nodes();
+    }
+
     public Optional<DestinationMetadata> getDestination(long position) {
         return records().get(position, PathNetwork.DESTINATION);
     }
@@ -87,9 +99,7 @@ public final class PathGraph extends NetworkGraph<Node> {
         return component(id).map(this::scope);
     }
 
-    public Collection<ScopeNetwork> getRootScopes() {
-        return components().stream().map(this::scope).toList();
-    }
+    public Collection<ScopeNetwork> getRootScopes() { return components().stream().map(this::scope).toList(); }
 
     /** Existing nodes keep their original sample and owner. */
     public GraphChange createConnectedPath(List<Node.NodeData> samples, UUID owner) {

@@ -11,98 +11,125 @@ import java.util.Arrays;
 
 /** Enable GL timestamp queries with -Dcartography.profile=true. */
 final class MapFrameAudit implements AutoCloseable {
-    static final boolean ENABLED = Boolean.getBoolean("cartography.profile")
+    private static final boolean ENABLED = Boolean.getBoolean("cartography.profile")
             || java.nio.file.Files.exists(java.nio.file.Path.of("map_frame_audit.flag"));
     private static final Logger LOGGER = LoggerFactory.getLogger("MapFrameAudit");
 
-    static final int P_START = 0;
-    static final int P_BINDINGS = 1;
-    static final int P_PARCHMENT = 2;
-    static final int P_PREPARE = 3;
-    static final int P_OFFSCREEN_IN = 4;
-    static final int P_COMPOSE = 5;
-    static final int P_OVERLAY_CLEAR = 6;
-    static final int P_OVERLAY_DRAW = 7;
-    static final int P_OFFSCREEN_OUT = 8;
-    static final int P_BLIT = 9;
-    static final int P_END = 10;
+    enum Phase {
+        START("start"), BINDINGS("bindings"), PLAN("plan"), PARCHMENT("parchment"),
+        SELECT("select"), PAGE_TABLE("pageTable"), PREPARE("prepare"), OFFSCREEN_IN("offscreenIn"),
+        COVERAGE("coverage"), COMPOSE("compose"), OVERLAY_CLEAR("overlayClear"), OVERLAY_DRAW("overlayDraw"),
+        OFFSCREEN_OUT("offscreenOut"), BLIT("blit"), TEARDOWN("teardown");
 
-    private static final String[] NAMES = {
-            "bindings", "parchment", "prepare", "offscreenIn", "compose",
-            "overlayClear", "overlayDraw", "offscreenOut", "blit", "teardown"
-    };
-    private static final int SPANS = NAMES.length;
+        final String label;
+
+        Phase(String label) { this.label = label; }
+    }
+
+    private static final Phase[] PHASES = Phase.values();
+    private static final int END = Phase.TEARDOWN.ordinal();
     private static final int RING = 4;
     private static final int REPORT_INTERVAL = 240;
 
-    private final long[] cpuMarks = ENABLED ? new long[SPANS + 1] : null;
-    private final long[] cpuSum = ENABLED ? new long[SPANS] : null;
-    private final long[] gpuSum = ENABLED ? new long[SPANS] : null;
+    private final long[] cpuMarks = ENABLED ? new long[PHASES.length] : null;
+    private final long[] cpuSum = ENABLED ? new long[PHASES.length] : null;
+    private final long[] gpuSum = ENABLED ? new long[PHASES.length] : null;
     private final long[] frameTimes = ENABLED ? new long[REPORT_INTERVAL] : null;
     private final long[] mapCpuTimes = ENABLED ? new long[REPORT_INTERVAL] : null;
     private final long[] mapGpuTimes = ENABLED ? new long[REPORT_INTERVAL] : null;
-    private final boolean[] slotPending = ENABLED ? new boolean[RING] : null;
+    private int marks;
+    private int openingFrame = -1;
+    private int intervalCount;
     private int cpuCount;
     private int gpuCount;
     private long lastFrameStart;
     private int frameIndex;
     //? if <26.1 {
+    private final long[] gpuMarks = ENABLED ? new long[PHASES.length] : null;
     private int[][] gpuQueries;
+    private final int[] pendingMarks = ENABLED ? new int[RING] : null;
+    private final int[] openingSlots = ENABLED ? new int[RING] : null;
+    private int slot;
     //?}
 
     void suspend() {
+        reportOpeningCpu();
         lastFrameStart = 0L;
     }
 
     void beginFrame() {
         if (!ENABLED) return;
+        reportOpeningCpu();
+        marks = 0;
         long now = System.nanoTime();
-        if (lastFrameStart != 0L && cpuCount < REPORT_INTERVAL) {
-            frameTimes[cpuCount] = now - lastFrameStart;
-        }
+        if (lastFrameStart == 0L) openingFrame = frameIndex;
+        else frameTimes[intervalCount++] = now - lastFrameStart;
         lastFrameStart = now;
         //? if <26.1 {
         ensureQueries();
-        int slot = frameIndex % RING;
-        if (slotPending[slot]) {
-            collectSlot(slot);
-        }
+        slot = frameIndex % RING;
+        if (pendingMarks[slot] != 0) collectSlot(slot);
         //?}
-        mark(P_START);
+        mark(Phase.START);
     }
 
-    void mark(int point) {
+    void mark(Phase phase) {
         if (!ENABLED) return;
+        int point = phase.ordinal();
+        marks |= 1 << point;
         cpuMarks[point] = System.nanoTime();
         //? if <26.1 {
-        if (gpuQueries != null) {
-            GL33.glQueryCounter(gpuQueries[frameIndex % RING][point], GL33.GL_TIMESTAMP);
+        if (pendingMarks[slot] == 0) {
+            GL33.glQueryCounter(gpuQueries[slot][point], GL33.GL_TIMESTAMP);
         }
         //?}
     }
 
     void endFrame() {
         if (!ENABLED) return;
-        mark(P_END);
-        long totalCpu = cpuMarks[P_END] - cpuMarks[P_START];
-        for (int i = 0; i < SPANS; i++) {
-            cpuSum[i] += cpuMarks[i + 1] - cpuMarks[i];
+        mark(Phase.TEARDOWN);
+        mapCpuTimes[cpuCount++] = accumulate(cpuMarks, marks, cpuSum);
+        //? if <26.1 {
+        if (pendingMarks[slot] == 0) {
+            pendingMarks[slot] = marks;
+            openingSlots[slot] = openingFrame;
         }
-        if (cpuCount < REPORT_INTERVAL) {
-            mapCpuTimes[cpuCount] = totalCpu;
-        }
-        cpuCount++;
-        slotPending[frameIndex % RING] = true;
+        //?}
         frameIndex++;
         if (cpuCount >= REPORT_INTERVAL) {
             report();
         }
     }
 
+    // A skipped phase ends at the previous mark, so its duration is zero on either timer.
+    private static long accumulate(long[] times, int mask, long[] sums) {
+        for (int i = 1; i < PHASES.length; i++) {
+            if ((mask & (1 << i)) == 0) times[i] = times[i - 1];
+            sums[i] += Math.max(0L, times[i] - times[i - 1]);
+        }
+        return Math.max(0L, times[END] - times[0]);
+    }
+
+    // Format after submission so logging is outside the measured first draw.
+    private void reportOpeningCpu() {
+        if (openingFrame < 0 || openingFrame != frameIndex - 1) return;
+        reportOpening("CPU", openingFrame, cpuMarks, marks);
+        openingFrame = -1;
+    }
+
+    private static void reportOpening(String timer, int frame, long[] times, int mask) {
+        StringBuilder spans = new StringBuilder();
+        for (int i = 1; i < PHASES.length; i++) {
+            if ((mask & (1 << i)) == 0) continue;
+            spans.append(' ').append(PHASES[i].label).append('=').append((times[i] - times[i - 1]) / 1000);
+        }
+        LOGGER.info("Map first draw {} #{} (us) total={}{}", timer, frame, (times[END] - times[0]) / 1000, spans);
+    }
+
     //? if <26.1 {
     private void ensureQueries() {
         if (gpuQueries != null) return;
-        gpuQueries = new int[RING][SPANS + 1];
+        gpuQueries = new int[RING][PHASES.length];
         for (int s = 0; s < RING; s++) {
             GL15.glGenQueries(gpuQueries[s]);
         }
@@ -110,28 +137,21 @@ final class MapFrameAudit implements AutoCloseable {
 
     private void collectSlot(int slot) {
         int[] q = gpuQueries[slot];
-        if (GL15.glGetQueryObjecti(q[P_END], GL15.GL_QUERY_RESULT_AVAILABLE) == 0) {
-            return;
+        if (GL15.glGetQueryObjecti(q[END], GL15.GL_QUERY_RESULT_AVAILABLE) == 0) return;
+        int mask = pendingMarks[slot];
+        for (int i = 0; i < PHASES.length; i++) {
+            if ((mask & (1 << i)) != 0) gpuMarks[i] = GL33.glGetQueryObjectui64(q[i], GL15.GL_QUERY_RESULT);
         }
-        long[] ts = new long[SPANS + 1];
-        for (int i = 0; i <= SPANS; i++) {
-            ts[i] = GL33.glGetQueryObjectui64(q[i], GL15.GL_QUERY_RESULT);
-        }
-        for (int i = 0; i < SPANS; i++) {
-            gpuSum[i] += Math.max(0L, ts[i + 1] - ts[i]);
-        }
-        if (gpuCount < REPORT_INTERVAL) {
-            mapGpuTimes[gpuCount] = Math.max(0L, ts[P_END] - ts[P_START]);
-        }
-        gpuCount++;
-        slotPending[slot] = false;
+        mapGpuTimes[gpuCount++] = accumulate(gpuMarks, mask, gpuSum);
+        if (openingSlots[slot] >= 0) reportOpening("GPU", openingSlots[slot], gpuMarks, mask);
+        pendingMarks[slot] = 0;
     }
     //?}
 
     private void report() {
         int n = cpuCount;
         int g = Math.max(1, gpuCount);
-        long[] ft = Arrays.copyOf(frameTimes, n);
+        long[] ft = Arrays.copyOf(frameTimes, intervalCount);
         long[] mc = Arrays.copyOf(mapCpuTimes, n);
         long[] mg = Arrays.copyOf(mapGpuTimes, gpuCount);
         Arrays.sort(ft);
@@ -144,14 +164,15 @@ final class MapFrameAudit implements AutoCloseable {
                 n, fps,
                 pct(ft, 0.50) / 1e6, pct(ft, 0.95) / 1e6, pct(ft, 0.99) / 1e6,
                 pct(mc, 0.50) / 1e3, pct(mc, 0.95) / 1e3,
-                mg.length == 0 ? 0 : pct(mg, 0.50) / 1e3, mg.length == 0 ? 0 : pct(mg, 0.95) / 1e3));
-        for (int i = 0; i < SPANS; i++) {
-            if (i > 0) sb.append(", ");
-            sb.append(String.format("%s=%.0f/%.0fus", NAMES[i], cpuSum[i] / (n * 1e3), gpuCount == 0 ? 0.0 : gpuSum[i] / (g * 1e3)));
+                pct(mg, 0.50) / 1e3, pct(mg, 0.95) / 1e3));
+        for (int i = 1; i < PHASES.length; i++) {
+            if (i > 1) sb.append(", ");
+            sb.append(String.format("%s=%.0f/%.0fus", PHASES[i].label, cpuSum[i] / (n * 1e3), gpuSum[i] / (g * 1e3)));
         }
         LOGGER.info(sb.toString());
         Arrays.fill(cpuSum, 0L);
         Arrays.fill(gpuSum, 0L);
+        intervalCount = 0;
         cpuCount = 0;
         gpuCount = 0;
     }
@@ -170,6 +191,7 @@ final class MapFrameAudit implements AutoCloseable {
 
     @Override
     public void close() {
+        reportOpeningCpu();
         //? if <26.1 {
         if (gpuQueries != null) {
             for (int[] q : gpuQueries) {

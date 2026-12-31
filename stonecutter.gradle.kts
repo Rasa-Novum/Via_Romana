@@ -1,4 +1,5 @@
 import java.util.Properties
+import net.rasanovum.rosetta.gradle.rosettaPublishing
 
 plugins {
     id("dev.kikugie.stonecutter")
@@ -7,15 +8,17 @@ plugins {
     id("net.rasanovum.rosetta.data") apply false
     id("com.diffplug.spotless") version "8.10.2"
     id("co.uzzu.dotenv.gradle") version "4.0.0"
-    id("fabric-loom") version "1.17.20" apply false
+    id("fabric-loom") version "1.19.7" apply false
     id("net.neoforged.moddev") version "2.0.147" apply false
     id("net.neoforged.moddev.legacyforge") version "2.0.147" apply false
-    id ("dev.kikugie.postprocess.jsonlang") version "2.1-beta.4" apply false
     id("me.modmuss50.mod-publish-plugin") version "0.8.+" apply false
 }
 
 stonecutter.active("1.21.1-fabric")
-rosettaStonecutter { profiles.set(setOf("common", "legacy1192Registries", "widgets", "rendering", "vanillaPackages", "guiMethods")) }
+rosettaStonecutter {
+    profiles.set(setOf("common", "legacy1192Registries", "widgets", "rendering", "clientAnnotations", "vanillaPackages", "guiMethods"))
+    modernClientAnnotation.set("@net.rasanovum.viaromana.util.ClientOnlyMarker")
+}
 
 stonecutter {
     parameters {
@@ -24,60 +27,14 @@ stonecutter {
         }
         constants.put("has_xaero", targetProperties.getProperty("deps.xaeroworldmap")?.let { it != "[VERSIONED]" } == true)
 
-
-
         replacements.string {
             direction = eval(node.metadata.version, ">=26.2")
             replace("journeymap.api.v2.client.display.Context", "journeymap.api.v2.common.Context")
         }
-
-    }
-
-    tasks {
-        order("publishModrinth")
-        order("publishCurseforge")
     }
 }
 
-for (version in stonecutter.versions.map { it.version }.distinct()) {
-    tasks.register("publish$version") {
-        group = "publishing"
-        dependsOn(stonecutter.tasks.named("publishMods") { metadata.version == version }.map { it.values })
-    }
-}
-
-for (project in stonecutter.versions) {
-    val loader = project.project.substringAfterLast('-').replaceFirstChar { it.titlecase() }
-    val version = project.version
-    val taskName = "publish$version$loader"
-    
-    tasks.register(taskName) {
-        group = "publishing"
-        dependsOn(stonecutter.tasks.named("publishMods") { 
-            metadata.project == project.project
-        }.map { it.values })
-    }
-}
-
-val mavenTargets = stonecutter.versions.map { it.project }
-
-tasks.register("publishCartographyMavenArtifacts") {
-    group = "publishing"
-    description = "Publishes the supported Cartography jars into build/maven-repository."
-    dependsOn(mavenTargets.map { ":cartography:$it:publishLibraryPublicationToLocalRepository" })
-}
-
-tasks.register("publishNexusMavenArtifacts") {
-    group = "publishing"
-    description = "Publishes the supported Nexus jars into build/maven-repository."
-    dependsOn(mavenTargets.map { ":nexus:$it:publishLibraryPublicationToLocalRepository" })
-}
-
-tasks.register("publishMavenArtifacts") {
-    group = "publishing"
-    description = "Publishes the supported Cartography and Nexus jars into build/maven-repository."
-    dependsOn("publishCartographyMavenArtifacts", "publishNexusMavenArtifacts")
-}
+rosettaPublishing("cartography", "nexus")
 
 repositories { mavenCentral() }
 
@@ -95,26 +52,30 @@ dependencies {
 
 tasks.register<JavaExec>("checkstyleMaps") {
     group = "verification"
-    description = "Run Checkstyle on cartography and via-romapa production Java sources."
+    description = "Run Checkstyle on Cartography production Java sources."
     classpath = checkstyleClasspath
     mainClass.set("com.puppycrawl.tools.checkstyle.Main")
     args(
         "-c", rootProject.file("config/checkstyle/checkstyle.xml").absolutePath,
-        rootProject.file("artifacts/cartography/src/main/java").absolutePath,
-        rootProject.file("artifacts/via-romapa/src/main/java").absolutePath
+        rootProject.file("artifacts/cartography/src/main/java").absolutePath
     )
 }
 
 spotless {
-    setEnforceCheck(false)
     java {
         target(fileTree(rootDir) {
             include("src/*/java/**/*.java", "artifacts/nexus/src/*/java/**/*.java",
-                "artifacts/nexus/core/src/*/java/**/*.java", "artifacts/cartography/src/*/java/**/*.java", "artifacts/via-romapa/src/main/java/**/*.java",
+                "artifacts/nexus/core/src/*/java/**/*.java", "artifacts/cartography/src/*/java/**/*.java",
                 "tests/**/*.java")
             exclude { it.file.isFile && it.file.readText().contains("//?") }
         })
-        palantirJavaFormat("2.80.0")
+        eclipse("4.40").configFile(rootProject.file("config/spotless/eclipse-java.xml"))
+    }
+}
+
+subprojects {
+    tasks.configureEach {
+        if (name == "check" || name.startsWith("publish")) dependsOn(":spotlessCheck")
     }
 }
 
@@ -130,7 +91,6 @@ stonecutter {
                 "entity.onGround()" to "entity.isOnGround()",
                 "SoundEvent.createVariableRangeEvent(" to "new SoundEvent(",
                 "net.irisshaders.iris.Iris" to "net.coderbot.iris.Iris",
-                ".sendSuccess(() -> " to ".sendSuccess(",
                 "guiGraphics.pose()" to "guiGraphics"
             ).forEach { (old, new) -> replacements.string { direction = true; replace(old, new) } }
             replacements.regex { direction = true; replace("\\bRegistries\\.(BLOCK|ITEM|MOB_EFFECT|CUSTOM_STAT)\\b", "Registry.$1_REGISTRY", "\\bRegistry\\.(BLOCK|ITEM|MOB_EFFECT|CUSTOM_STAT)_REGISTRY\\b", "Registries.$1") }

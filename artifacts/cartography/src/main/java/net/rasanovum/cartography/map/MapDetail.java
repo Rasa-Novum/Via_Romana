@@ -18,9 +18,7 @@ public final class MapDetail {
         return EMPTY;
     }
 
-    public boolean isEmpty() {
-        return regions.isEmpty();
-    }
+    public boolean isEmpty() { return regions.isEmpty(); }
 
     public MapDetail addChunk(int chunkX, int chunkZ) {
         if (this == EMPTY) {
@@ -52,8 +50,7 @@ public final class MapDetail {
         if (other == null || other.isEmpty()) {
             return this;
         }
-        other.regions.forEach((key, bits) ->
-                regions.computeIfAbsent(key, ignored -> new BitSet(1024)).or(bits));
+        other.regions.forEach((key, bits) -> regions.computeIfAbsent(key, ignored -> new BitSet(1024)).or(bits));
         if (other.minChunkX < minChunkX) minChunkX = other.minChunkX;
         if (other.minChunkZ < minChunkZ) minChunkZ = other.minChunkZ;
         if (other.maxChunkX > maxChunkX) maxChunkX = other.maxChunkX;

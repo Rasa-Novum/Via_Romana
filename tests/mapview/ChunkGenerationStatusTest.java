@@ -19,12 +19,16 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.MapColor;
+import net.rasanovum.cartography.map.storage.TerrainServerStore;
 import net.rasanovum.rosetta.nbt.RegionFileCompat;
 
 /** Exercises the streaming parser with status both before and after terrain data. */
@@ -33,13 +37,17 @@ public final class ChunkGenerationStatusTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         selectedSections();
-        ceilingRegion();
+        compactSurfacePalette();
+        ceilingRegion(false);
+        ceilingRegion(true);
         blockLightRegion();
+        String refresh = System.getProperty("diskRefreshDir");
+        if (refresh != null) checkRefresh(Path.of(refresh));
         var statusContext = new AnvilChunkReader.Context(Level.OVERWORLD, -64, 384, true, false, 384);
-        for (String status : new String[] {
-            "minecraft:full", "full", "minecraft:features", "minecraft:carvers", "minecraft:noise", "", "mod:full"
+        for (String status : new String[]{
+                "minecraft:full", "full", "minecraft:features", "minecraft:carvers", "minecraft:noise", "", "mod:full"
         }) {
-            for (boolean statusFirst : new boolean[] {true, false}) {
+            for (boolean statusFirst : new boolean[]{ true, false }) {
                 var bytes = new ByteArrayOutputStream();
                 try (var output = new DataOutputStream(bytes)) {
                     output.writeByte(10);
@@ -71,12 +79,35 @@ public final class ChunkGenerationStatusTest {
                 }
             }
         }
-        System.out.println("Chunk generation status: 14 byte-NBT fixtures, detached rasters, ceiling, block light and deferred color parity passed");
+        System.out.println(
+                "Chunk generation status: 14 byte-NBT fixtures, detached rasters, ceiling, block light and deferred color parity passed");
         if (args.length == 1) {
             ServerMaps.init();
             Path folder = Path.of(args[0]);
             benchmark(folder.resolve("overworld"), 0, 0, new AnvilChunkReader.Context(Level.OVERWORLD, -64, 384, true, false, 384));
             benchmark(folder.resolve("nether"), -1, 0, new AnvilChunkReader.Context(Level.NETHER, 0, 256, true, true, 128));
+        }
+    }
+
+    private static void checkRefresh(Path folder) throws IOException {
+        try (var paths = Files.list(folder)) {
+            var targets = paths.toList();
+            if (targets.isEmpty()) throw new AssertionError("No archived maps");
+            for (Path target : targets) {
+                try (var store = new TerrainServerStore(target)) {
+                    byte[] pixels = store.readOrCreate(0, 0).getWorldChunk(0, 0);
+                    if (pixels == null) throw new AssertionError(target + " missing world chunk");
+                    for (int z = 0; z < 16; z++) {
+                        for (int x = 0; x < 16; x++) {
+                            boolean gold = (pixels[z * 16 + x] & 255) >> 2 == MapColor.GOLD.id;
+                            if (gold != (x >= 4 && x <= 10 && z >= 6 && z <= 14)) {
+                                throw new AssertionError(target + " unexpected map color at " + x + ", " + z);
+                            }
+                        }
+                    }
+                    System.out.println(target.getFileName() + " unloaded refresh verified");
+                }
+            }
         }
     }
 
@@ -114,12 +145,13 @@ public final class ChunkGenerationStatusTest {
                     if (!separate) {
                         // Force positional reads while keeping the fixture sparse.
                         try (var file = FileChannel.open(region, StandardOpenOption.WRITE)) {
-                            file.write(ByteBuffer.wrap(new byte[] {1}), 16L * 1024 * 1024);
+                            file.write(ByteBuffer.wrap(new byte[]{ 1 }), 16L * 1024 * 1024);
                         }
                         long size = Files.size(region);
                         var large = AnvilChunkReader.readBatchFromDisk(context, folder, List.of(new ChunkPos(0, 0)));
                         if (large.size() != 1 || !Arrays.equals(raster(result.getFirst()), raster(large.getFirst()))
-                                || Files.size(region) != size) throw new AssertionError("Large region mismatch: " + scheme);
+                                || Files.size(region) != size)
+                            throw new AssertionError("Large region mismatch: " + scheme);
                         try (var file = FileChannel.open(region, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
                             file.truncate(bytes.capacity() - 1L);
                             try (var decoder = new AnvilRegion(file).new Decoder()) {
@@ -146,7 +178,7 @@ public final class ChunkGenerationStatusTest {
         int minY = -64;
         int worldHeight = 384;
         var context = new AnvilChunkReader.Context(Level.OVERWORLD, minY, worldHeight, true, false, worldHeight);
-        for (int surfaceY : new int[] {-16, 80}) {
+        for (int surfaceY : new int[]{ -16, 80 }) {
             int section = surfaceY >> 4;
             byte[] fluidLight = new byte[2048];
             fluidLight[0] = (byte) 0xc0;
@@ -206,22 +238,47 @@ public final class ChunkGenerationStatusTest {
         return packed;
     }
 
-    private static void ceilingRegion() throws IOException {
+    private static void compactSurfacePalette() throws IOException {
+        var root = new CompoundTag();
+        root.putInt("xPos", 0);
+        root.putInt("zPos", 0);
+        root.putString("Status", "minecraft:full");
+        var heightmaps = new CompoundTag();
+        heightmaps.putLongArray("WORLD_SURFACE", packUniformHeightmap(1, 384));
+        root.put("Heightmaps", heightmaps);
+        long[] cells = new long[256];
+        cells[0] = 0x10;
+        var sections = new ListTag();
+        sections.add(section(0, cells, StringTag.valueOf("minecraft:grass_block"), StringTag.valueOf("minecraft:dirt")));
+        root.put("sections", sections);
+        var out = new ByteArrayOutputStream();
+        NbtIo.write(root, new DataOutputStream(out));
+        var context = new AnvilChunkReader.Context(Level.OVERWORLD, 0, 384, true, false, 384);
+        byte[] pixels = raster(AnvilChunkReader.parseChunk(context, new ChunkPos(0, 0), out.toByteArray(), 0, out.size(),
+                new AnvilChunkReader.DetachedColors()));
+        if (pixels[0] == pixels[1] || pixels[0] != pixels[2]) throw new AssertionError("Compact palette indices lost");
+    }
+
+    private static void ceilingRegion(boolean modern) throws IOException {
         var folder = Files.createTempDirectory("ceiling-region");
         var path = folder.resolve("r.0.0.mca");
         var full = new ChunkPos(0, 0);
         var proto = new ChunkPos(1, 0);
-        var stairs = paletteEntry("minecraft:oak_stairs");
+        String statusKey = modern ? "status" : "Status";
+        String propertiesKey = modern ? "properties" : "Properties";
+        String idKey = modern ? "id" : "Name";
+        String plainKey = modern ? "" : "Name";
+        var stairs = paletteEntry(idKey, "minecraft:oak_stairs");
         var properties = new CompoundTag();
         properties.putString("waterlogged", "true");
-        stairs.put("Properties", properties);
-        var air = paletteEntry("minecraft:air");
-        var stone = paletteEntry("minecraft:stone");
-        var lava = paletteEntry("minecraft:lava");
-        var log = paletteEntry("minecraft:oak_log");
+        stairs.put(propertiesKey, properties);
+        var air = paletteEntry(plainKey, "minecraft:air");
+        var stone = paletteEntry(plainKey, "minecraft:stone");
+        var lava = paletteEntry(plainKey, "minecraft:lava");
+        var log = paletteEntry(idKey, "minecraft:oak_log");
         var axis = new CompoundTag();
         axis.putString("axis", "x");
-        log.put("Properties", axis);
+        log.put(propertiesKey, axis);
         long[] cells = new long[256];
         for (int i = 0; i < 4096; i++) {
             int y = i >> 8;
@@ -232,22 +289,23 @@ public final class ChunkGenerationStatusTest {
             cells[i >> 4] |= (long) state << ((i & 15) * 4);
         }
         var sections = new ListTag();
-        sections.add(section(-1, null, stone));
+        Tag solid = modern ? StringTag.valueOf("minecraft:stone") : stone;
+        sections.add(section(-1, null, solid));
         sections.add(section(0, cells, air, stone, stairs, lava, log));
-        sections.add(section(1, null, stone));
+        sections.add(section(1, null, solid));
         var root = new CompoundTag();
         root.put("sections", sections);
         try {
             try (var region = RegionFileCompat.open("ceiling-test", Level.OVERWORLD, path, folder)) {
                 root.putInt("xPos", full.x);
                 root.putInt("zPos", full.z);
-                root.putString("Status", "minecraft:full");
+                root.putString(statusKey, "minecraft:full");
                 try (var output = region.getChunkDataOutputStream(full)) {
                     NbtIo.write(root, output);
                 }
                 root.putInt("xPos", proto.x);
                 root.putInt("zPos", proto.z);
-                root.putString("Status", "minecraft:features");
+                root.putString(statusKey, "minecraft:features");
                 try (var output = region.getChunkDataOutputStream(proto)) {
                     NbtIo.write(root, output);
                 }
@@ -266,7 +324,8 @@ public final class ChunkGenerationStatusTest {
                 if (z == 0 && x == 2 && (y == 7 || y == 8)) return Blocks.LAVA.defaultBlockState();
                 if (z == 0 && x == 4 && y == 7) return horizontalLog;
                 return y <= 5 || y >= 16 || z == 0 && x == 3
-                        ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                        ? Blocks.STONE.defaultBlockState()
+                        : Blocks.AIR.defaultBlockState();
             };
             var expected = CeilingColumnScanner.scan(blocks, -16, 64, 45);
             byte[] reference = ChunkPixelRenderer.renderFromProvider(
@@ -389,18 +448,21 @@ public final class ChunkGenerationStatusTest {
         return chunk.capture().apply(ChunkGenerationStatusTest::color);
     }
 
-    private static net.minecraft.world.level.material.MapColor color(
-            net.minecraft.world.level.block.state.BlockState state, BlockPos.MutableBlockPos pos) {
+    private static net.minecraft.world.level.material.MapColor color(net.minecraft.world.level.block.state.BlockState state, BlockPos.MutableBlockPos pos) {
         return state.getMapColor(EmptyBlockGetter.INSTANCE, pos);
     }
 
     private static CompoundTag paletteEntry(String name) {
+        return paletteEntry("Name", name);
+    }
+
+    private static CompoundTag paletteEntry(String key, String name) {
         var entry = new CompoundTag();
-        entry.putString("Name", name);
+        entry.putString(key, name);
         return entry;
     }
 
-    private static CompoundTag section(int y, long[] cells, CompoundTag... entries) {
+    private static CompoundTag section(int y, long[] cells, Tag... entries) {
         var palette = new ListTag();
         palette.addAll(List.of(entries));
         var states = new CompoundTag();

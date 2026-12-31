@@ -14,13 +14,12 @@ public final class OverlayBakerTest {
     private static final UUID A = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID B = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
-
     public static void main(String[] args) throws Exception {
         supersedingDeltas();
         clearDuringBake();
         clearBeforeClientCallback();
         partialFailureClosesImages();
-        metadataOnlySkipsPathBake();
+        markerUpdatePreservesPendingBake();
         boundedAcrossScopesAndTravel();
         boundedWithinOneScope();
         System.out.println("OverlayBakerTest passed");
@@ -30,9 +29,9 @@ public final class OverlayBakerTest {
         List<List<ExternalMapOverlayBaker.Update>> applied = new ArrayList<>();
         ExternalMapOverlayBaker baker = claimingBaker(applied);
         ExternalMapPathTiles.blockNext();
-        baker.refresh(delta(network(A, "path-a", "marker-a")));
+        baker.refresh(delta(network(A, "path-a")));
         ExternalMapPathTiles.awaitBlocked();
-        baker.refresh(delta(network(B, "path-b", "marker-b")));
+        baker.refresh(delta(network(B, "path-b")));
         ExternalMapPathTiles.release();
         Minecraft.getInstance().awaitCallback();
         Minecraft.getInstance().drain();
@@ -50,7 +49,7 @@ public final class OverlayBakerTest {
         ExternalMapOverlayBaker baker = new ExternalMapOverlayBaker(applied::add);
         int closedBefore = ExternalMapPathTiles.closedImages;
         ExternalMapPathTiles.blockNext();
-        baker.refresh(delta(network(A, "clear-me", "marker")));
+        baker.refresh(delta(network(A, "clear-me")));
         ExternalMapPathTiles.awaitBlocked();
         baker.clear();
         ExternalMapPathTiles.release();
@@ -64,7 +63,7 @@ public final class OverlayBakerTest {
         List<List<ExternalMapOverlayBaker.Update>> applied = new ArrayList<>();
         ExternalMapOverlayBaker baker = new ExternalMapOverlayBaker(applied::add);
         int closedBefore = ExternalMapPathTiles.closedImages;
-        baker.refresh(delta(network(A, "completed", "marker")));
+        baker.refresh(delta(network(A, "completed")));
         Minecraft.getInstance().awaitCallback();
         baker.clear();
         check(ExternalMapPathTiles.closedImages == closedBefore + 1, "Clear releases completed images immediately");
@@ -79,33 +78,33 @@ public final class OverlayBakerTest {
         int closedBefore = ExternalMapPathTiles.closedImages;
         ExternalMapPathTiles.failOnSecondNextBake();
         baker.refresh(new ExternalMapOverlayData(List.of(
-                network(A, "first", "marker"), network(B, "second", "marker")), List.of(), false));
+                network(A, "first"), network(B, "second")), List.of(), false));
         Minecraft.getInstance().awaitCallback();
         Minecraft.getInstance().drain();
         check(applied.isEmpty(), "Failed partial bake does not apply");
         check(ExternalMapPathTiles.closedImages == closedBefore + 1, "Partial bake closes prior image");
     }
 
-    private static void metadataOnlySkipsPathBake() throws Exception {
+    private static void markerUpdatePreservesPendingBake() throws Exception {
         List<List<ExternalMapOverlayBaker.Update>> applied = new ArrayList<>();
         ExternalMapOverlayBaker baker = claimingBaker(applied);
-        baker.refresh(delta(network(A, "same-path", "old-marker")));
+        baker.refresh(delta(network(A, "same-path")));
         Minecraft.getInstance().awaitCallback();
+        baker.refresh(new ExternalMapOverlayData(List.of(), List.of(), false));
         Minecraft.getInstance().drain();
+        check(applied.size() == 1, "Marker-only update discarded pending road tiles");
         int bakesBefore = ExternalMapPathTiles.bakeCalls;
-        baker.refresh(delta(network(A, "same-path", "new-marker")));
+        baker.refresh(delta(network(A, "same-path")));
         Minecraft.getInstance().awaitCallback();
         Minecraft.getInstance().drain();
-        check(applied.size() == 2, "Marker update reaches apply");
-        check(applied.get(1).get(0).changedTiles().isEmpty(), "Unchanged paths have no dirty tiles");
-        check(ExternalMapPathTiles.bakeCalls == bakesBefore, "Marker update skips path baking");
+        check(ExternalMapPathTiles.bakeCalls == bakesBefore, "Identical roads rebaked tiles");
     }
 
     private static void boundedWithinOneScope() throws Exception {
         List<List<ExternalMapOverlayBaker.Update>> applied = new ArrayList<>();
         var baker = new ExternalMapOverlayBaker(applied::add);
         int closedBefore = ExternalMapPathTiles.closedImages;
-        baker.refresh(delta(network(A, "huge", "marker")));
+        baker.refresh(delta(network(A, "huge")));
         Minecraft.getInstance().awaitCallback();
         Minecraft.getInstance().drain();
         int limit = ExternalMapOverlayBaker.MAX_TILES;
@@ -121,7 +120,7 @@ public final class OverlayBakerTest {
     private static void boundedAcrossScopesAndTravel() throws Exception {
         int limit = ExternalMapOverlayBaker.MAX_TILES;
         List<ExternalMapOverlayData.NetworkOverlay> networks = new ArrayList<>();
-        for (int i = 0; i < 1024; i++) networks.add(network(new UUID(1, i), "tile-" + i, "marker"));
+        for (int i = 0; i < 1024; i++) networks.add(network(new UUID(1, i), "tile-" + i));
         Set<UUID> displayed = new java.util.HashSet<>();
         var baker = new ExternalMapOverlayBaker(updates -> {
             int count = updates.stream().mapToInt(update -> update.pathTiles().size()).sum();
@@ -162,8 +161,8 @@ public final class OverlayBakerTest {
         return new ExternalMapOverlayData(List.of(network), List.of(), false);
     }
 
-    private static ExternalMapOverlayData.NetworkOverlay network(UUID id, String nodes, String markers) {
-        return new ExternalMapOverlayData.NetworkOverlay(id, Map.of(new BlockPos(0, 0, 0), new MapNodeInfo(nodes)), markers);
+    private static ExternalMapOverlayData.NetworkOverlay network(UUID id, String nodes) {
+        return new ExternalMapOverlayData.NetworkOverlay(id, Map.of(new BlockPos(0, 0, 0), new MapNodeInfo(nodes)));
     }
 
     private static void check(boolean condition, String message) {

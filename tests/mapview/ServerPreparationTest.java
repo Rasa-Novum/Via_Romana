@@ -236,7 +236,7 @@ public final class ServerPreparationTest {
 
     private static void batchSummary() throws Exception {
         var harness = new Harness();
-        var summaries = Cartography.infoLogs;
+        var summaries = Cartography.debugLogs;
         summaries.clear();
 
         var request = new ServerMapManager.Request();
@@ -614,7 +614,7 @@ public final class ServerPreparationTest {
             request.coarse.set(0);
             requests.put(MapRegionVersion.key(i, 0), request);
         }
-        Cartography.infoLogs.clear();
+        Cartography.debugLogs.clear();
         var completion = h.manager.request(requests);
         h.manager.tick(1);
         h.worker.next(); // Initial index.
@@ -635,12 +635,12 @@ public final class ServerPreparationTest {
         h.finish(completion);
         assert h.manager.allManifest().size() == ServerMapManager.SAVE_BATCH + 1;
         assert h.source.biomeChunks == ServerMapManager.SAVE_BATCH + 1 : "A staged source was regenerated";
-        assert Cartography.infoLogs.size() == 1;
-        assert Cartography.infoLogs.get(0)[12].equals(2) : "Expected two durable commits";
+        assert Cartography.debugLogs.size() == 1;
+        assert Cartography.debugLogs.get(0)[12].equals(2) : "Expected two durable commits";
     }
 
     private static void stagedShutdown() throws Exception {
-        for (boolean save : new boolean[]{false, true}) {
+        for (boolean save : new boolean[]{ false, true }) {
             Harness h = new Harness();
             Map<Long, ServerMapManager.Request> requests = new LinkedHashMap<>();
             for (int i = 0; i < ServerMapManager.SAVE_BATCH; i++) {

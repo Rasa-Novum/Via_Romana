@@ -29,7 +29,7 @@ public abstract class BakedExternalMapIntegration {
     }
 
     public final void refresh(ExternalMapOverlayData data) {
-        if (!data.ready() || data.dimension() == null) {
+        if (data.dimension() == null) {
             clear();
             return;
         }
@@ -40,6 +40,7 @@ public abstract class BakedExternalMapIntegration {
             data.deletedScopeIds().forEach(this::removeScope);
         }
         baker.refresh(data);
+        data.destinations().forEach(this::updateDestinations);
     }
 
     public final void clear() {
@@ -72,6 +73,8 @@ public abstract class BakedExternalMapIntegration {
     }
 
     public abstract String id();
+
+    protected abstract void updateDestinations(UUID scopeId, List<ExternalMapOverlayData.DestinationOverlay> destinations);
 
     protected abstract void apply(List<ExternalMapOverlayBaker.Update> updates);
 

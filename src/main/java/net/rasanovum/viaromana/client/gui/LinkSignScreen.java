@@ -10,7 +10,6 @@ import net.rasanovum.viaromana.group.GroupStore;
 import net.rasanovum.viaromana.path.LinkRequest;
 import net.rasanovum.viaromana.path.PathNetwork;
 
-
 import net.rasanovum.rosetta.client.gui.GuiCompat;
 import net.rasanovum.rosetta.util.RegistryCompat;
 
@@ -93,7 +92,7 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
     protected void init() {
         super.init();
         LinkEditorApi.pages().forEach(page -> page.initialize(this));
-        
+
         destinationNameField = addFormNameField(Component.translatable("gui.viaromana.destination_name"),
                 destinationName, 50, value -> destinationName = value);
 
@@ -103,7 +102,7 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
                     save();
                 });
         selectChoice(typeButtons, linkType);
-        
+
         this.iconButtonList = new IconButtonList<>(
                 formIconX(), usableY + FORM_ICON_Y,
                 new ArrayList<>(DestinationIcon.values()), this.icon, selected -> {
@@ -111,8 +110,8 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
                     defaultIconUntouched = false;
                     save();
                 },
-                (guiGraphics, destinationIcon, ix, iy, size) ->
-                        GuiCompat.blit(guiGraphics, destinationIcon.texture(), ix, iy, 0, 0, size, size, size, size));
+                (guiGraphics, destinationIcon, ix, iy, size) -> GuiCompat.blit(guiGraphics, destinationIcon.texture(), ix, iy, 0, 0, size,
+                        size, size, size));
         this.addRenderableWidget(this.iconButtonList);
 
         addRenderableWidget(new SignatureButton(usableX + 10, usableY + 146, USABLE_WIDTH - 100, playerName, this::onClose));
@@ -129,8 +128,7 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
                     if (lastSubmitted != null) SignEditHelper.submitUnlink(signPos);
                     onClose();
                 },
-                RegistryCompat.getLocation("via_romana:textures/screens/element_unlink.png")
-        ));
+                RegistryCompat.getLocation("via_romana:textures/screens/element_unlink.png")));
 
         initEditorTabs(this, DESTINATION_PAGE);
         this.setInitialFocus(this.destinationNameField);
@@ -140,7 +138,8 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
         if (!("via_romana:" + GROUP_PAGE).equals(page.id().toString()) || selectedGroupId == null) return page.tooltip();
         List<Group> lineage = GroupStore.client().lineage(selectedGroupId);
         String lineageText = lineage.isEmpty() ? fallbackGroupName : Group.formatLineage(lineage);
-        return lineageText == null || lineageText.isEmpty() ? page.tooltip()
+        return lineageText == null || lineageText.isEmpty()
+                ? page.tooltip()
                 : Component.translatable("gui.viaromana.group_manage_assigned_tooltip", lineageText);
     }
 
@@ -152,8 +151,7 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
                 LinkSignScreen::canPickDirectTarget, LinkSignScreen::openDirectTargetPicker);
     }
 
-    private static void registerPage(
-            String id, String texture, Component tooltip, int order, Predicate<LinkSignScreen> visible, Consumer<LinkSignScreen> action) {
+    private static void registerPage(String id, String texture, Component tooltip, int order, Predicate<LinkSignScreen> visible, Consumer<LinkSignScreen> action) {
         LinkEditorApi.register(new LinkEditorApi.Page() {
             public ResourceLocation id() { return RegistryCompat.getLocation("via_romana:" + id); }
             public ResourceLocation texture() { return RegistryCompat.getLocation("via_romana:textures/screens/" + texture + ".png"); }
@@ -186,7 +184,7 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
             if (iconButtonList != null) iconButtonList.setSelectedIcon(icon);
         }
     }
-    
+
     @Override
     public void tick() {
         super.tick();
@@ -194,13 +192,13 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         renderEditorFrame(guiGraphics, mouseX, mouseY, partialTick, title, true);
-        GuiCompat.drawString(guiGraphics, this.font, Component.translatable("gui.viaromana.signature_label"), usableX + 10, usableY + 138, GuiConstants.TEXT_COLOR_PRIMARY, false);
-        
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        GuiCompat.drawString(guiGraphics, this.font, Component.translatable("gui.viaromana.signature_label"), usableX + 10, usableY + 138,
+                GuiConstants.TEXT_COLOR_PRIMARY, false);
+
+        super.drawScreen(guiGraphics, mouseX, mouseY, partialTick);
     }
-    
 
     void applyGroupSelection(UUID groupId) {
         this.selectedGroupId = groupId;
@@ -226,7 +224,8 @@ public class LinkSignScreen extends ParchmentScreen implements LinkEditorApi.Con
 
     private void openDirectTargetPicker() {
         if (this.minecraft == null || !canPickDirectTarget()) return;
-        ClientCompat.setScreen(this.minecraft, new DirectTeleportManagementScreen(this, this.networkId, this.nodePos, this.directTeleportTarget));
+        ClientCompat.setScreen(this.minecraft,
+                new DirectTeleportManagementScreen(this, this.networkId, this.nodePos, this.directTeleportTarget));
     }
 
     void applyDirectTeleportTarget(BlockPos target) {

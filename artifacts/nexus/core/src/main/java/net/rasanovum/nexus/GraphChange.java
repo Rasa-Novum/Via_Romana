@@ -1,22 +1,24 @@
 package net.rasanovum.nexus;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import java.util.Set;
 import java.util.UUID;
 
 public record GraphChange(Set<UUID> removedScopeIds, Set<UUID> updatedScopeIds, Kind kind,
-                          Set<Long> recordPositions, double addedDistance) {
+        Set<Long> recordPositions, double addedDistance) {
     private static final GraphChange NOOP = new GraphChange(Set.of(), Set.of(), Kind.NOOP);
 
     public enum Kind {
-        NOOP,
-        METADATA,
-        TOPOLOGY
+        NOOP, METADATA, TOPOLOGY
     }
 
     public GraphChange {
         removedScopeIds = Set.copyOf(removedScopeIds);
         updatedScopeIds = Set.copyOf(updatedScopeIds);
-        recordPositions = Set.copyOf(recordPositions);
+        recordPositions = recordPositions.size() < 2
+                ? Set.copyOf(recordPositions)
+                : LongSets.unmodifiable(new LongOpenHashSet(recordPositions));
     }
 
     public GraphChange(Set<UUID> removedScopeIds, Set<UUID> updatedScopeIds, Kind kind, Set<Long> recordPositions) {
@@ -39,7 +41,8 @@ public record GraphChange(Set<UUID> removedScopeIds, Set<UUID> updatedScopeIds, 
 
     static GraphChange topology(Set<UUID> removed, Set<UUID> updated, double addedDistance) {
         return removed.isEmpty() && updated.isEmpty()
-                ? noop() : new GraphChange(removed, updated, Kind.TOPOLOGY, Set.of(), addedDistance);
+                ? noop()
+                : new GraphChange(removed, updated, Kind.TOPOLOGY, Set.of(), addedDistance);
     }
 
     public boolean changed() { return kind != Kind.NOOP; }

@@ -47,20 +47,20 @@ public final class MapClient implements RosettaClientEntrypoint {
         ClientMapManager.getInstance().tick();
         MapRenderer.tickWarmup();
     }
-    @Override public void onJoin(Player player) { onDisconnect(); }
-    @Override public void onDisconnect() {
-        ClientMapManager.getInstance().clear(false);
+
+    @Override public void onJoin(Player player) { clear(false); }
+    @Override public void onDisconnect() { clear(true); }
+
+    private void clear(boolean releaseTextures) {
+        ClientMapManager.getInstance().clear(releaseTextures);
         if (biomeGpu != null) {
             biomeGpu.close();
             biomeGpu = null;
         }
     }
+
     @Override public void onClientStopping() {
-        ClientMapManager.getInstance().clear(true);
-        if (biomeGpu != null) {
-            biomeGpu.close();
-            biomeGpu = null;
-        }
+        onDisconnect();
         MapRenderer.clearCache();
     }
 }

@@ -33,8 +33,7 @@ public record MapViewportConfig(
         return minimap(focusX, focusZ, zoom, Background.none(), 0.25f);
     }
 
-    public static MapViewportConfig minimap(
-            double focusX, double focusZ, float zoom, Background background, float fadeSize) {
+    public static MapViewportConfig minimap(double focusX, double focusZ, float zoom, Background background, float fadeSize) {
         return new MapViewportConfig(0, Camera.follow(focusX, focusZ, zoom), false, background, fadeSize, false, 1.0f);
     }
 
@@ -99,13 +98,12 @@ public record MapViewportConfig(
             return world(x, z, pixelsPerBlock, x, z, pixelsPerBlock, false);
         }
 
-        static Camera world(double x, double z, double pixelsPerBlock,
-                double targetX, double targetZ, double targetPixelsPerBlock, boolean easing) {
+        static Camera world(double x, double z, double pixelsPerBlock, double targetX, double targetZ, double targetPixelsPerBlock, boolean easing) {
             return new World(x, z, pixelsPerBlock, targetX, targetZ, targetPixelsPerBlock, easing);
         }
 
         record World(double x, double z, double scale, double targetX, double targetZ,
-                     double targetScale, boolean easing) implements Camera {}
+                double targetScale, boolean easing) implements Camera {}
 
         enum Free implements Camera {
             INSTANCE

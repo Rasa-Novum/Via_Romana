@@ -95,7 +95,7 @@ public final class CeilingColumnTest {
         };
         var pos = new ChunkPos(0, 0);
         byte[] lit = ChunkPixelRenderer.renderFromProvider(level, pos, blocks, surfaces, fluids, floors, samples);
-        int[] expected = {0, 9, 15, 14, 12, 11, 15};
+        int[] expected = { 0, 9, 15, 14, 12, 11, 15 };
         for (int i = 0; i < expected.length; i++) {
             assert light(lit, i) == expected[i] : "Wrong block light for column " + i;
         }
@@ -114,15 +114,15 @@ public final class CeilingColumnTest {
     private static void testReliefShading() {
         int logicalHeight = 100;
         int[] surfaces = new int[256];
-        int[] bandHeights = {34, 35, 64, 65};
+        int[] bandHeights = { 34, 35, 64, 65 };
         Brightness[][] ceiling = {
-            {Brightness.LOW, Brightness.NORMAL, Brightness.LOW},
-            {Brightness.NORMAL, Brightness.HIGH, Brightness.LOW},
-            {Brightness.NORMAL, Brightness.HIGH, Brightness.LOW},
-            {Brightness.HIGH, Brightness.HIGH, Brightness.NORMAL}
+                { Brightness.LOW, Brightness.NORMAL, Brightness.LOW },
+                { Brightness.NORMAL, Brightness.HIGH, Brightness.LOW },
+                { Brightness.NORMAL, Brightness.HIGH, Brightness.LOW },
+                { Brightness.HIGH, Brightness.HIGH, Brightness.NORMAL }
         };
-        Brightness[] openSky = {Brightness.NORMAL, Brightness.HIGH, Brightness.LOW};
-        int[] northOffsets = {0, -1, 1};
+        Brightness[] openSky = { Brightness.NORMAL, Brightness.HIGH, Brightness.LOW };
+        int[] northOffsets = { 0, -1, 1 };
         Arrays.fill(surfaces, MIN_Y);
         for (int band = 0; band < bandHeights.length; band++) {
             for (int slope = 0; slope < openSky.length; slope++) {
@@ -132,7 +132,7 @@ public final class CeilingColumnTest {
                 surfaces[x + 16] = y;
             }
         }
-        for (boolean hasCeiling : new boolean[] {true, false}) {
+        for (boolean hasCeiling : new boolean[]{ true, false }) {
             var level = new ServerLevel(MIN_Y, MAX_Y, new DimensionType(hasCeiling, logicalHeight));
             byte[] pixels = ChunkPixelRenderer.renderFromProvider(level, new ChunkPos(0, 0),
                     (x, y, z) -> ROCK, surfaces, null, null, ChunkPixelRenderer.LightProvider.NONE);

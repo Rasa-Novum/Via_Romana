@@ -48,17 +48,16 @@ public record GroupTerritory(int color, List<Polygon> polygons) {
     public static final BufferCodec<GroupTerritory> CODEC = new BufferCodec<>(
             (buffer, territory) -> {
                 buffer.writeInt(territory.color());
-                PacketCollections.write(buffer, territory.polygons(), (out, polygon) ->
-                        PacketCollections.write(out, polygon.vertices(), (vOut, point) -> {
+                PacketCollections.write(buffer, territory.polygons(),
+                        (out, polygon) -> PacketCollections.write(out, polygon.vertices(), (vOut, point) -> {
                             vOut.writeVarInt(point.x());
                             vOut.writeVarInt(point.z());
                         }));
             },
             buffer -> {
                 int color = buffer.readInt();
-                List<Polygon> polygons = PacketCollections.read(buffer, MAX_POLYGONS, in ->
-                        new Polygon(PacketCollections.read(
-                                in, MAX_VERTICES_PER_POLYGON, vIn -> new Point2D(vIn.readVarInt(), vIn.readVarInt()))));
+                List<Polygon> polygons = PacketCollections.read(buffer, MAX_POLYGONS, in -> new Polygon(PacketCollections.read(
+                        in, MAX_VERTICES_PER_POLYGON, vIn -> new Point2D(vIn.readVarInt(), vIn.readVarInt()))));
                 return new GroupTerritory(color, polygons);
             });
 

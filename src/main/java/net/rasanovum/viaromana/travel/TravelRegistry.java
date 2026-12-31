@@ -20,10 +20,9 @@ import net.rasanovum.viaromana.travel.cost.TravelCostDestinationPresentationProv
 public final class TravelRegistry {
     private static final List<DestinationSelectionPolicy> DESTINATION_SELECTION_POLICIES = new ArrayList<>();
     private static final List<DestinationFilter> DESTINATION_FILTERS = new ArrayList<>();
-    private static final KeyedRegistry<DestinationPresentationProvider> DESTINATION_PRESENTATION_PROVIDERS =
-            new KeyedRegistry<>("destination presentation provider", DestinationPresentationProvider::id);
-    private static final KeyedRegistry<TravelExecutor> EXECUTORS_BY_ID =
-            new KeyedRegistry<>("travel executor", TravelExecutor::id);
+    private static final KeyedRegistry<DestinationPresentationProvider> DESTINATION_PRESENTATION_PROVIDERS = new KeyedRegistry<>(
+            "destination presentation provider", DestinationPresentationProvider::id);
+    private static final KeyedRegistry<TravelExecutor> EXECUTORS_BY_ID = new KeyedRegistry<>("travel executor", TravelExecutor::id);
     private static volatile List<TravelExecutor> sortedExecutors = List.of();
     private static final List<CompanionProvider> COMPANION_PROVIDERS = new ArrayList<>();
     private static final List<TravelRule> RULES = new ArrayList<>();
@@ -43,6 +42,16 @@ public final class TravelRegistry {
         registerCompanionProvider(CompanionEntities::collectLeashedMobs);
         registerCompanionProvider(CompanionEntities::collectPulledCart);
         registerCompanionProvider(CompanionEntities::collectLinkedEntities);
+    }
+
+    /** Only the built-in policies, fare preview and executors have client equivalents. */
+    public static boolean supportsLocalPicker() {
+        return DESTINATION_FILTERS.isEmpty()
+                && DESTINATION_SELECTION_POLICIES.stream().allMatch(DirectTargetSelectionPolicy.class::isInstance)
+                && DESTINATION_PRESENTATION_PROVIDERS.values().stream()
+                        .allMatch(TravelCostDestinationPresentationProvider.class::isInstance)
+                && sortedExecutors.stream().allMatch(executor -> executor instanceof AutoWalkTransportExecutor
+                        || executor instanceof FadeTeleportExecutor);
     }
 
     public static void registerEncounter(TravelEncounter encounter) {

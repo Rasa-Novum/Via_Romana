@@ -39,6 +39,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+import net.rasanovum.cartography.client.gui.MapFrameAudit.Phase;
 import net.rasanovum.cartography.client.map.MapScene;
 import net.rasanovum.cartography.client.map.MapVectorLayer;
 import net.rasanovum.cartography.client.map.MapVectorPath;
@@ -54,6 +55,7 @@ import java.io.IOException;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.rasanovum.cartography.client.map.MapStyle;
 import net.rasanovum.cartography.map.storage.ClientMapManager;
@@ -138,56 +140,47 @@ public class MapRenderer implements AutoCloseable {
     private static List<MapArea> warmupAreas = List.of();
     private static MapViewportConfig warmupConfig;
     private static Supplier<MapStyle> warmupStyle;
-    private static long warmupEpoch = -1;
-    private static boolean warmupDone;
     private static boolean gpuWarmed;
 
+    /** Areas are in priority order, with the nearest networks first. */
     public static void setWarmup(Collection<MapArea> areas, MapViewportConfig config, Supplier<MapStyle> style) {
         warmupAreas = areas == null || areas.isEmpty() ? List.of() : List.copyOf(areas);
         warmupConfig = config;
         warmupStyle = style;
-        warmupDone = false;
+        ClientMapManager.getInstance().tiles().resetWarmup();
     }
 
     public static void tickWarmup() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!gpuWarmed && warmGpu(minecraft)) gpuWarmed = true;
-        if (warmupConfig == null || minecraft.level == null || warmupAreas.isEmpty()) return;
+        if (!gpuWarmed) gpuWarmed = warmGpu(minecraft);
+        if (warmupAreas.isEmpty() || warmupConfig == null || minecraft.level == null || minecraft.player == null) return;
         ClientMapManager manager = ClientMapManager.getInstance();
-        manager.tiles().atlas().ensurePlanes();
-        if (!manager.isWarmupReady()) return;
-        if (warmupEpoch != manager.epoch()) {
-            warmupEpoch = manager.epoch();
-            warmupDone = false;
-        }
-        if (warmupDone) return;
+        var tiles = manager.tiles();
+        if (tiles.warmupDone() || !manager.isWarmupReady()) return;
+        tiles.warm(() -> planWarmup(minecraft, manager));
+    }
+
+    private static Set<TerrainTile.Key> planWarmup(Minecraft minecraft, ClientMapManager manager) {
         ResourceKey<Level> dimension = manager.dimension();
         var window = minecraft.getWindow();
         int width = window.getGuiScaledWidth();
         int height = window.getGuiScaledHeight();
-        if (dimension == null || width <= 0 || height <= 0) return;
+        if (dimension == null || width <= 0 || height <= 0) return null;
         int scale = Math.max(1, (int) Math.round((double) window.getScreenWidth() / width));
-        TerrainTileRegistry tiles = manager.tiles();
+        double lodThreshold = warmupStyle != null ? warmupStyle.get().lodThreshold() : TerrainScale.DEFAULT_TRANSITION;
+        var tiles = manager.tiles();
+        tiles.atlas().ensurePlanes();
+        int limit = tiles.atlas().warmupLimit();
         Set<TerrainTile.Key> keys = new LinkedHashSet<>();
-        var player = minecraft.player;
-        if (player == null) return;
-        double playerX = player.getX();
-        double playerZ = player.getZ();
-        List<MapArea> nearbyAreas = warmupAreas.stream().filter(area -> dimension.equals(area.dimension()))
-                .sorted(Comparator.comparingDouble(area -> {
-                    double dx = playerX - clampWorld(playerX, area.worldMinX(), area.worldMaxX());
-                    double dz = playerZ - clampWorld(playerZ, area.worldMinZ(), area.worldMaxZ());
-                    return dx * dx + dz * dz;
-                })).toList();
-        for (MapArea area : nearbyAreas) {
-            if (keys.size() >= tiles.warmupLimit()) break;
+        for (MapArea area : warmupAreas) {
+            if (keys.size() >= limit) break;
+            if (!dimension.equals(area.dimension())) continue;
             var camera = MapSurface.defaultCamera(area, warmupConfig);
             var info = camera.resolve(0, 0, width, height, warmupConfig.margin(), true, warmupConfig.coverViewport());
-            double lodThreshold = warmupStyle != null ? warmupStyle.get().lodThreshold() : TerrainScale.DEFAULT_TRANSITION;
             int desired = TerrainScale.detailLevelForScale(info.worldScale() * scale, -1, lodThreshold);
-            tiles.addWarmupKeys(keys, area.worldMinX(), area.worldMinZ(), area.worldMaxX() + 1L, area.worldMaxZ() + 1L, desired);
+            tiles.addWarmupKeys(keys, area.worldMinX(), area.worldMinZ(), area.worldMaxX() + 1L, area.worldMaxZ() + 1L, desired, limit);
         }
-        warmupDone = tiles.warm(keys);
+        return keys;
     }
 
     private static MapScene warmupScene() {
@@ -209,6 +202,20 @@ public class MapRenderer implements AutoCloseable {
     }
 
     private static boolean warmGpu(Minecraft minecraft) {
+        //? if <26.1 {
+        if (minecraft.getOverlay() != null || minecraft.gameRenderer == null || minecraft.gameRenderer.lightTexture() == null
+                || mapCompositeShader == null || mapBlitShader == null || mapParchmentShader == null
+                || MapPathOverlay.shader == null || MapVectorRenderer.shader == null
+                || MapVectorRenderer.offscreenShader == null || MapVectorRenderer.blitShader == null) {
+            return false;
+        }
+        //?} else {
+        /*int scale = guiScale();
+        if (!minecraft.isGameLoadFinished() || scale <= 0 || RenderSystem.getProjectionMatrixBuffer() == null) {
+            return false;
+        }
+        *///?}
+        ClientMapManager.getInstance().tiles().atlas().ensurePlanes();
         MapViewportConfig.Background background = warmupConfig != null
                 ? warmupConfig.background() : MapViewportConfig.Background.none();
         MapViewportConfig config = new MapViewportConfig(
@@ -217,12 +224,6 @@ public class MapRenderer implements AutoCloseable {
         MapScene scene = warmupScene();
         ViewState viewState = ViewState.of(MapSurface.defaultCamera(scene.area(), config));
         //? if <26.1 {
-        if (minecraft.getOverlay() != null || minecraft.gameRenderer == null || minecraft.gameRenderer.lightTexture() == null
-                || mapCompositeShader == null || mapBlitShader == null || mapParchmentShader == null
-                || MapPathOverlay.shader == null || MapVectorRenderer.shader == null
-                || MapVectorRenderer.offscreenShader == null || MapVectorRenderer.blitShader == null) {
-            return false;
-        }
         LegacyRenderState.drawOffscreen(() -> {
             TextureTarget scratch = MapQuadDraw.resizeTarget(null, "Map warmup", 16, 16, false, false);
             try (MapRenderer warmup = new MapRenderer(style)) {
@@ -238,11 +239,7 @@ public class MapRenderer implements AutoCloseable {
             }
         });
         //?} else {
-        /*int scale = guiScale();
-        if (!minecraft.isGameLoadFinished() || scale <= 0 || RenderSystem.getProjectionMatrixBuffer() == null) {
-            return false;
-        }
-        TextureTarget scratch = MapQuadDraw.resizeTarget(null, "Map warmup", 16 * scale, 16 * scale, true, false);
+        /*TextureTarget scratch = MapQuadDraw.resizeTarget(null, "Map warmup", 16 * scale, 16 * scale, true, false);
         try (MapRenderer warmup = new MapRenderer(style)) {
             warmup.setScene(scene);
             warmup.ensureRasterPlaceholder();
@@ -271,8 +268,7 @@ public class MapRenderer implements AutoCloseable {
         }
         *///?}
         gpuWarmed = false;
-        warmupDone = false;
-        warmupEpoch = -1;
+        ClientMapManager.getInstance().tiles().resetWarmup();
         MapSurface.clearScreenCache();
         MapParchment.clearCache();
     }
@@ -349,11 +345,6 @@ public class MapRenderer implements AutoCloseable {
 
     private MapArea metadata;
     private MapScene scene;
-    private NavigableMap<Integer, List<BlockPos>> nodesByWave;
-    private final Set<BlockPos> cachedRevealedNodes = new HashSet<>();
-    private int lastWaveThreshold = -1;
-    private int maxWaves = 1;
-
     private final String sessionSuffix;
     private final long startNanoTime;
     private long lastWorldGameTime = Long.MIN_VALUE;
@@ -409,28 +400,16 @@ public class MapRenderer implements AutoCloseable {
         if (this.scene != scene) {
             composedPlane = null;
             this.scene = scene;
-            updateAnimationData(scene.waves());
-            pathOverlay.setScene(scene);
-            clearingMask.setScene(scene);
+            try (PerformanceEvent event = PerformanceEvent.start("map.bind scene")) {
+                pathOverlay.setScene(scene);
+                clearingMask.setScene(scene);
+            }
         }
         return true;
     }
 
-    public Set<BlockPos> revealedPositions(float normalizedProgress) {
-        if (nodesByWave == null) {
-            return Collections.emptySet();
-        }
-        int currentThreshold = normalizedProgress >= 1 ? maxWaves : Math.max(0, (int) (normalizedProgress * maxWaves));
-        if (currentThreshold != lastWaveThreshold) {
-            if (currentThreshold < lastWaveThreshold) {
-                cachedRevealedNodes.clear();
-                lastWaveThreshold = -1;
-            }
-            nodesByWave.subMap(lastWaveThreshold, false, currentThreshold, true)
-                    .values().forEach(cachedRevealedNodes::addAll);
-            lastWaveThreshold = currentThreshold;
-        }
-        return cachedRevealedNodes;
+    public Predicate<BlockPos> revealedAt(float progress) {
+        return scene == null ? pos -> false : scene.revealedAt(progress);
     }
 
     record ViewState(
@@ -451,23 +430,19 @@ public class MapRenderer implements AutoCloseable {
             //? if <26.1 {
             GuiCompat.flush(guiGraphics);
             try (var bindings = LegacyRenderState.saveShaderBindings(10)) {
-                audit.mark(MapFrameAudit.P_BINDINGS);
+                audit.mark(Phase.BINDINGS);
                 try {
                     return drawContents(guiGraphics, viewState, viewportX, viewportY, viewportWidth, viewportHeight,
                             normalizedProgress, config, overlays);
                 } finally {
                     GuiCompat.flush(guiGraphics);
                 }
-            } finally {
-                audit.endFrame();
             }
             //?} else {
-            /*try {
-                return drawContents(guiGraphics, viewState, viewportX, viewportY, viewportWidth, viewportHeight, normalizedProgress, config, overlays);
-            } finally {
-                audit.endFrame();
-            }
+            /*return drawContents(guiGraphics, viewState, viewportX, viewportY, viewportWidth, viewportHeight, normalizedProgress, config, overlays);
             *///?}
+        } finally {
+            audit.endFrame();
         }
     }
 
@@ -535,12 +510,14 @@ public class MapRenderer implements AutoCloseable {
         }
         MapViewport viewport = frame.viewport();
         lastViewport = viewport;
+        audit.mark(Phase.PLAN);
         boolean hasOverlays = overlays != null || scene != null && !scene.vectors().isEmpty();
 
         //? if <26.1 {
         renderLegacy(guiGraphics, frame, hasOverlays ? () -> drawOverlays(guiGraphics, viewport, overlays) : null);
         //?} else {
         /*GuiRenderState layer = hasOverlays && viewport.opacity() > 0.0f ? captureOverlayLayer(viewport, overlays) : null;
+        audit.mark(Phase.OVERLAY_DRAW);
         ((GuiGraphicsAccessor) (Object) guiGraphics).cartography$getGuiRenderState().addPicturesInPictureState(
                 new MapPictureInPictureState(this, frame, layer));
         *///?}
@@ -657,9 +634,15 @@ public class MapRenderer implements AutoCloseable {
     private boolean prepareCompose(Frame frame, boolean[] flags, WorldUniformState[] uniformStateOut) {
         if (frame.epoch() != ClientMapManager.getInstance().epoch()) return false;
         var selection = view.select(frame.plane(), frame.viewport(), frame.area(), frame.targetLevel());
+        //? if <26.1 {
+        audit.mark(Phase.SELECT);
+        //?}
         uploadPageTable(selection);
+        //? if <26.1 {
+        audit.mark(Phase.PAGE_TABLE);
+        //?}
         uniformStateOut[0] = sampleWorldUniformState(frame);
-        flags[0] = scene != null && !scene.lines().isEmpty();
+        flags[0] = scene != null && scene.paths().size() > 0;
         flags[1] = scene != null && !scene.clearings().isEmpty();
         return true;
     }
@@ -668,7 +651,7 @@ public class MapRenderer implements AutoCloseable {
     private void renderCoverage(Frame frame, boolean hasPaths, boolean hasClearings) {
         MapStyle appearance = frame.style();
         if (hasPaths) {
-            pathOverlay.render(frame.plane(), frame.pathProgress(), maxWaves, appearance.clearingDistance(), appearance.lineColor());
+            pathOverlay.render(frame.plane(), frame.pathProgress(), scene.paths().maxWave(), appearance.clearingDistance(), appearance.lineColor());
         }
         if (hasClearings) clearingMask.render(frame.plane(), 1.0f, 1, appearance.clearingDistance(), 0);
     }
@@ -791,8 +774,6 @@ public class MapRenderer implements AutoCloseable {
         scene = null;
         lastViewport = null;
         composedPlane = null;
-        nodesByWave = null;
-        cachedRevealedNodes.clear();
         pathOverlay.setScene(null);
         clearingMask.setScene(null);
         uploadedSelection = null;
@@ -1014,7 +995,7 @@ public class MapRenderer implements AutoCloseable {
                 RenderSystem.defaultBlendFunc();
             }
         }
-        audit.mark(MapFrameAudit.P_PARCHMENT);
+        audit.mark(Phase.PARCHMENT);
         if (mapBlitShader == null) {
             return;
         }
@@ -1022,27 +1003,28 @@ public class MapRenderer implements AutoCloseable {
         boolean[] flags = new boolean[2];
         WorldUniformState[] uniformState = new WorldUniformState[1];
         boolean wantCompose = mapCompositeShader != null && prepareCompose(frame, flags, uniformState);
-        audit.mark(MapFrameAudit.P_PREPARE);
+        audit.mark(Phase.PREPARE);
         boolean wantOverlay = drawOverlays != null && viewport.opacity() > 0.0f;
         if (!wantCompose && !wantOverlay) return;
         TextureTarget[] overlayOut = new TextureTarget[1];
         LegacyRenderState.drawOffscreen(() -> {
-            audit.mark(MapFrameAudit.P_OFFSCREEN_IN);
+            audit.mark(Phase.OFFSCREEN_IN);
             if (wantCompose) {
                 renderCoverage(frame, flags[0], flags[1]);
+                audit.mark(Phase.COVERAGE);
                 composeLegacy(frame, flags[0], flags[1], uniformState[0]);
                 composedPlane = frame.plane();
             }
-            audit.mark(MapFrameAudit.P_COMPOSE);
+            audit.mark(Phase.COMPOSE);
             if (wantOverlay) {
                 overlayOut[0] = overlayTarget.renderOffscreen(graphics, viewport, frame.guiScale(), () -> {
-                    audit.mark(MapFrameAudit.P_OVERLAY_CLEAR);
+                    audit.mark(Phase.OVERLAY_CLEAR);
                     drawOverlays.run();
                 });
             }
-            audit.mark(MapFrameAudit.P_OVERLAY_DRAW);
+            audit.mark(Phase.OVERLAY_DRAW);
         });
-        audit.mark(MapFrameAudit.P_OFFSCREEN_OUT);
+        audit.mark(Phase.OFFSCREEN_OUT);
         TextureTarget overlay = overlayOut[0];
         if (!wantCompose && overlay == null) return;
         MapQuadDraw.enableAlphaBlend();
@@ -1076,7 +1058,7 @@ public class MapRenderer implements AutoCloseable {
             RenderSystem.setShaderColor(pr, pg, pb, pa);
             RenderSystem.defaultBlendFunc();
         }
-        audit.mark(MapFrameAudit.P_BLIT);
+        audit.mark(Phase.BLIT);
     }
 
     private void composeLegacy(Frame frame, boolean hasPaths, boolean hasClearings,
@@ -1333,13 +1315,4 @@ public class MapRenderer implements AutoCloseable {
             placeholderLayer = uploadLayer(null, "Map placeholder", 1, 1, new int[]{0}, true);
         }
     }
-
-    private void updateAnimationData(Map<BlockPos, Integer> waves) {
-        nodesByWave = new TreeMap<>();
-        waves.forEach((pos, wave) -> nodesByWave.computeIfAbsent(Math.max(0, wave), key -> new ArrayList<>()).add(pos));
-        maxWaves = nodesByWave.isEmpty() ? 1 : Math.max(1, nodesByWave.lastKey());
-        cachedRevealedNodes.clear();
-        lastWaveThreshold = -1;
-    }
-
 }

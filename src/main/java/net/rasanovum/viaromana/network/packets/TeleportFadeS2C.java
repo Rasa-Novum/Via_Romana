@@ -4,7 +4,8 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.rasanovum.rosetta.network.RosettaPacket;
 
 public record TeleportFadeS2C(int fadeUpTicks, int holdTicks, int fadeDownTicks, int footstepInterval)
-        implements RosettaPacket {
+        implements
+            RosettaPacket {
     public TeleportFadeS2C(FriendlyByteBuf buf) {
         this(buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt());
     }

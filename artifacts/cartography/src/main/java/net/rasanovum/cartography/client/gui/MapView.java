@@ -48,19 +48,19 @@ public final class MapView implements AutoCloseable {
         visible = true;
     }
 
-    public void viewport(double x, double z, double w, double h, double tx, double tz, double tw, double th,
-                         double physicalScale, double destinationScale) {
+    public void viewport(double x, double z, double w, double h, double tx, double tz, double tw, double th, double physicalScale, double destinationScale) {
         viewport(x, z, w, h, tx, tz, tw, th, physicalScale, destinationScale, TerrainScale.DEFAULT_TRANSITION);
     }
 
-    public void viewport(double x, double z, double w, double h, double tx, double tz, double tw, double th,
-                         double physicalScale, double destinationScale, double lodThreshold) {
+    public void viewport(double x, double z, double w, double h, double tx, double tz, double tw, double th, double physicalScale, double destinationScale, double lodThreshold) {
         destinationLevel = TerrainScale.detailLevelForScale(destinationScale, -1, lodThreshold);
-        destination = metadata == null ? null : new long[]{
-                Math.max(metadata.worldMinX(), (long) Math.floor(tx)),
-                Math.max(metadata.worldMinZ(), (long) Math.floor(tz)),
-                Math.min(metadata.worldMaxX() + 1L, (long) Math.ceil(tx + tw)),
-                Math.min(metadata.worldMaxZ() + 1L, (long) Math.ceil(tz + th))};
+        destination = metadata == null
+                ? null
+                : new long[]{
+                        Math.max(metadata.worldMinX(), (long) Math.floor(tx)),
+                        Math.max(metadata.worldMinZ(), (long) Math.floor(tz)),
+                        Math.min(metadata.worldMaxX() + 1L, (long) Math.ceil(tx + tw)),
+                        Math.min(metadata.worldMaxZ() + 1L, (long) Math.ceil(tz + th)) };
         interest(x, z, w, h, tx, tz, tw, th, TerrainScale.detailLevelForScale(physicalScale, selectedLevel, lodThreshold));
         update();
     }
@@ -77,7 +77,7 @@ public final class MapView implements AutoCloseable {
     }
 
     public void update() {
-        manager.viewChanged(this);
+        if (isVisible()) manager.viewChanged(this);
     }
 
     TerrainTileRegistry.Selection select(MapSubplane plane, MapViewport viewport, MapArea area, int level) {
@@ -89,8 +89,7 @@ public final class MapView implements AutoCloseable {
                 plane.worldZ((uv.y() + uv.height()) * plane.height() + guard), area, level);
     }
 
-    private TerrainTileRegistry.Selection select(double x0, double z0, double x1, double z1,
-                                                  MapArea area, int level) {
+    private TerrainTileRegistry.Selection select(double x0, double z0, double x1, double z1, MapArea area, int level) {
         if (area == null) return new TerrainTileRegistry.Selection(List.of(), 0);
         long left = Math.max(area.worldMinX(), (long) Math.floor(x0));
         long top = Math.max(area.worldMinZ(), (long) Math.floor(z0));
@@ -133,6 +132,7 @@ public final class MapView implements AutoCloseable {
     }
 
     public void suspend() {
+        manager.removeView(this);
         visible = false;
         resetSelection();
     }
@@ -155,6 +155,5 @@ public final class MapView implements AutoCloseable {
     public void close() {
         reset();
         closed = true;
-        manager.removeView(this);
     }
 }

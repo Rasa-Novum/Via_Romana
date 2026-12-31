@@ -15,13 +15,14 @@ public class NetworkGraph<N extends NetworkNode> {
         public Component {
             nodes = nodes instanceof LongImmutableList ? nodes : new LongImmutableList(nodes);
         }
+
+        public LongList positions() { return (LongList) nodes; }
     }
 
     private final NetworkDefinition<N> definition;
-    private final Long2ObjectOpenHashMap<N> nodes = new Long2ObjectOpenHashMap<>();
-    private final Long2ObjectOpenHashMap<List<N>> chunks = new Long2ObjectOpenHashMap<>();
-    private final Long2ObjectOpenHashMap<UUID> memberships = new Long2ObjectOpenHashMap<>();
-    private final Map<UUID, Component> components = new HashMap<>();
+    private Long2ObjectOpenHashMap<N> nodes = new Long2ObjectOpenHashMap<>();
+    private Long2ObjectOpenHashMap<List<N>> chunks = new Long2ObjectOpenHashMap<>();
+    private Map<UUID, Component> components = new HashMap<>();
     private boolean unavailable;
     private final RecordStore records = new RecordStore();
     private final List<Consumer<GraphChange>> listeners = new ArrayList<>();
@@ -52,6 +53,48 @@ public class NetworkGraph<N extends NetworkNode> {
 
     public Optional<Component> component(UUID id) { return Optional.ofNullable(components.get(id)); }
 
+    /** Snapshot in component order so visitors can remove stale records while iterating. */
+    public List<N> nodesWithRecord(UUID componentId, RecordType<?> type) {
+        Component component = components.get(componentId);
+        LongSet recorded = records.positions(type);
+        if (component == null || recorded.isEmpty()) return List.of();
+        List<N> result = new ArrayList<>();
+        if (recorded.size() < component.nodes().size()) {
+            recorded.forEach((long pos) -> {
+                N node = nodes.get(pos);
+                if (node.component == component) result.add(node);
+            });
+            result.sort(Comparator.comparingInt(node -> node.index));
+        } else {
+            component.positions().forEach((long pos) -> {
+                if (recorded.contains(pos)) result.add(nodes.get(pos));
+            });
+        }
+        return result;
+    }
+
+    /** Neighbors of node i occupy [offsets[i], offsets[i + 1]) in component index order. */
+    public record Adjacency(int[] offsets, int[] neighbors) {
+        public int size() { return offsets.length - 1; }
+    }
+
+    public Adjacency adjacency(Component component) {
+        if (components.get(component.id()) != component) throw new IllegalArgumentException("Stale component");
+        LongList positions = component.positions();
+        NetworkNode[][] rows = new NetworkNode[positions.size()][];
+        int[] offsets = new int[rows.length + 1];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = nodes.get(positions.getLong(i)).neighbors;
+            offsets[i + 1] = offsets[i] + rows[i].length;
+        }
+        int[] neighbors = new int[offsets[rows.length]];
+        int index = 0;
+        for (var row : rows) {
+            for (var neighbor : row) neighbors[index++] = neighbor.index;
+        }
+        return new Adjacency(offsets, neighbors);
+    }
+
     public void onChange(Consumer<GraphChange> listener) {
         listeners.add(Objects.requireNonNull(listener));
     }
@@ -61,15 +104,11 @@ public class NetworkGraph<N extends NetworkNode> {
     }
 
     public Component component(long position) {
-        if (!nodes.containsKey(position)) return null;
-        UUID existing = memberships.get(position);
-        if (existing != null) return components.get(existing);
-        LongSet members = traverse(position, new LongOpenHashSet(), pos -> nodes.get(pos).connections.iterator(), nodes::containsKey);
-        return registerComponent(canonicalComponentId(definition.id(), members), members);
+        N node = nodes.get(position);
+        return node == null ? null : node.component;
     }
 
-    private static LongSet traverse(long start, LongSet visited, LongFunction<LongIterator> neighbors,
-                                    LongPredicate include) {
+    private static LongSet traverse(long start, LongSet visited, LongFunction<LongIterator> neighbors, LongPredicate include) {
         LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
         visited.add(start);
         queue.enqueue(start);
@@ -87,7 +126,7 @@ public class NetworkGraph<N extends NetworkNode> {
 
     public static UUID canonicalComponentId(String definitionId, Collection<Long> positions) {
         long canonical = Long.MAX_VALUE;
-        LongIterator iterator = packedIterator(positions);
+        LongIterator iterator = LongIterators.asLongIterator(positions.iterator());
         while (iterator.hasNext()) canonical = Math.min(canonical, iterator.nextLong());
         return UUID.nameUUIDFromBytes((definitionId + ":scope:" + canonical).getBytes(StandardCharsets.UTF_8));
     }
@@ -114,15 +153,16 @@ public class NetworkGraph<N extends NetworkNode> {
         return snapshots;
     }
 
-    private Component registerComponent(UUID id, LongCollection members) {
+    private void registerComponent(UUID id, LongCollection members) {
         Component component = new Component(id, new LongImmutableList(members));
         components.put(id, component);
-        members.forEach((long position) -> memberships.put(position, id));
-        return component;
+        int index = 0;
+        for (LongIterator it = members.iterator(); it.hasNext();) {
+            N node = nodes.get(it.nextLong());
+            node.component = component;
+            node.index = index++;
+        }
     }
-
-    private static LongList members(Component component) { return (LongList) component.nodes(); }
-
 
     public Optional<N> nearest(long origin, double radius) { return nearest(origin, radius, node -> true); }
 
@@ -160,8 +200,7 @@ public class NetworkGraph<N extends NetworkNode> {
     }
 
     /** The chunk bounds are inclusive and the first match ends the scan. */
-    public boolean anyMatchInChunkRange(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ,
-                                       Predicate<N> predicate) {
+    public boolean anyMatchInChunkRange(int minChunkX, int maxChunkX, int minChunkZ, int maxChunkZ, Predicate<N> predicate) {
         if (minChunkX > maxChunkX || minChunkZ > maxChunkZ) return false;
         long width = (long) maxChunkX - minChunkX + 1;
         long depth = (long) maxChunkZ - minChunkZ + 1;
@@ -209,42 +248,37 @@ public class NetworkGraph<N extends NetworkNode> {
     private N detach(N node) { return (N) node.detached(); }
 
     /** The factory must return fresh nodes for the graph to initialize. */
-    public <S> GraphChange connectPath(List<S> samples, Function<S, N> nodeFactory,
-                                       Function<N, Map<RecordType<?>, Object>> initialize) {
+    public <S> GraphChange connectPath(List<S> samples, Function<S, N> nodeFactory, Function<N, Map<RecordType<?>, Object>> initialize) {
         return connectPath(samples, nodeFactory, initialize, List.of());
     }
 
     /** Publish the topology and all record replacements as one change. */
-    public <S> GraphChange connectPath(List<S> path, Function<S, N> factory,
-                                       Function<N, Map<RecordType<?>, Object>> initialize, List<RecordUpdate<?>> updates) {
+    public <S> GraphChange connectPath(List<S> path, Function<S, N> factory, Function<N, Map<RecordType<?>, Object>> initialize, List<RecordUpdate<?>> updates) {
         if (unavailable || path.isEmpty()) return GraphChange.noop();
         Set<UUID> oldIds = new HashSet<>();
         LongArrayList added = new LongArrayList();
-        List<long[]> edges = new ArrayList<>();
+        List<NetworkNode[]> edges = new ArrayList<>();
         Map<RecordType<?>, PreparedRecords<?>> changes = new LinkedHashMap<>();
         boolean replacing = false;
         N previous = null;
-        boolean previousExisted = false;
         double addedDistance = 0.0;
         try {
             for (S value : path) {
                 N sample = factory.apply(value);
-                UUID id = memberships.get(sample.getPos());
-                if (id != null) oldIds.add(id);
                 N current = nodes.get(sample.getPos());
-                boolean existed = current != null;
-                if (!existed) {
+                if (current == null) {
                     current = add(sample);
                     added.add(current.getPos());
                     restoreRecords(current.getPos(), initialize.apply(current));
+                } else if (current.component != null) {
+                    oldIds.add(current.component.id());
                 }
-                if (previous != null && previous != current && previous.connections.add(current.getPos())) {
-                    current.connections.add(previous.getPos());
+                if (previous != null && previous != current && previous.link(current)) {
+                    current.link(previous);
                     addedDistance += euclideanDistance(previous, current);
-                    if (previousExisted && existed) edges.add(new long[] {previous.getPos(), current.getPos()});
+                    if (previous.component != null && current.component != null) edges.add(new NetworkNode[]{ previous, current });
                 }
                 previous = current;
-                previousExisted = existed;
             }
             for (var update : updates) {
                 if (changes.containsKey(update.type())) {
@@ -256,9 +290,9 @@ public class NetworkGraph<N extends NetworkNode> {
             changes.values().forEach(change -> change.apply(records, false));
         } catch (RuntimeException exception) {
             if (replacing) changes.values().forEach(change -> change.apply(records, true));
-            for (long[] edge : edges) {
-                nodes.get(edge[0]).connections.remove(edge[1]);
-                nodes.get(edge[1]).connections.remove(edge[0]);
+            for (NetworkNode[] edge : edges) {
+                edge[0].unlink(edge[1]);
+                edge[1].unlink(edge[0]);
             }
             removeRaw(added);
             throw exception;
@@ -271,17 +305,13 @@ public class NetworkGraph<N extends NetworkNode> {
         return mergeComponents(added, oldIds, updates, addedDistance);
     }
 
-    private GraphChange mergeComponents(LongArrayList added, Set<UUID> oldIds,
-                                        List<RecordUpdate<?>> updates, double addedDistance) {
+    private GraphChange mergeComponents(LongArrayList merged, Set<UUID> oldIds, List<RecordUpdate<?>> updates, double addedDistance) {
         // The path already connects every touched component, so skip the adjacency walk.
-        LongArrayList merged = new LongArrayList(added);
         for (UUID id : oldIds) {
-            merged.addAll(members(components.remove(id)));
+            merged.addAll(components.remove(id).positions());
         }
-        UUID mergedId = canonicalComponentId(definition.id(), merged);
-        registerComponent(mergedId, merged);
         Set<UUID> updated = new HashSet<>();
-        updated.add(mergedId);
+        updated.add(registerComponent(merged));
         for (RecordUpdate<?> update : updates) collectComponentIds(update.values().keySet(), updated);
         return topologyChanged(oldIds, updated, addedDistance);
     }
@@ -311,66 +341,70 @@ public class NetworkGraph<N extends NetworkNode> {
             }
         }
         RecordStore staged = new RecordStore();
-        changes.forEach((position, value) ->
-                validateRecord(nodes.get(position.longValue()), type, value, changes::containsKey, staged));
+        changes.forEach((position, value) -> validateRecord(nodes.get(position.longValue()), type, value, changes::containsKey, staged));
         return changes;
     }
 
     public GraphChange remove(long position) {
-        Component component = component(position);
-        if (component == null) return GraphChange.noop();
-        boolean leaf = nodes.get(position).connections.size() <= 1;
-        removeRaw(LongSets.singleton(position));
-        if (leaf) {
-            components.remove(component.id());
-            LongList remaining = new LongArrayList(members(component));
-            remaining.rem(position);
-            if (remaining.isEmpty()) return publish(GraphChange.topology(Set.of(component.id()), Set.of()));
-            UUID id = canonicalComponentId(definition.id(), remaining);
-            boolean unchanged = id.equals(component.id());
-            if (unchanged) components.put(id, new Component(id, new LongImmutableList(remaining)));
-            else registerComponent(id, remaining);
-            return publish(GraphChange.topology(unchanged ? Set.of() : Set.of(component.id()), Set.of(id)));
-        }
-        LongSet seeds = new LongOpenHashSet(members(component));
-        seeds.remove(position);
-        return rebuild(component.id(), seeds);
+        N node = nodes.get(position);
+        return node == null ? GraphChange.noop() : removeNodes(node.component, LongSets.singleton(position), node.neighbors.length <= 1);
     }
 
     public GraphChange removeBranch(long start, LongPredicate removable) {
         N node = nodes.get(start);
         if (node == null || !removable.test(start)) return GraphChange.noop();
-        Component component = component(start);
-        LongSet branch = traverse(start, new LongOpenHashSet(),
-                pos -> pos == start && node.connections.size() >= 3
-                        ? LongIterators.EMPTY_ITERATOR : nodes.get(pos).connections.iterator(),
-                neighbor -> {
-                    N next = nodes.get(neighbor);
-                    return next != null && next.connections.size() < 3 && removable.test(neighbor);
-                });
-        LongSet seeds = new LongOpenHashSet(members(component));
-        removeRaw(branch);
-        seeds.removeAll(branch);
-        return rebuild(component.id(), seeds);
+        if (node.neighbors.length >= 3) return remove(start);
+        LongSet branch = traverse(start, new LongOpenHashSet(), pos -> nodes.get(pos).connections(),
+                pos -> nodes.get(pos).neighbors.length < 3 && removable.test(pos));
+        return removeNodes(node.component, branch, false);
+    }
+
+    private GraphChange removeNodes(Component old, LongSet removed, boolean leaf) {
+        removeRaw(removed);
+        components.remove(old.id());
+        Set<UUID> updated = new HashSet<>();
+        if (leaf) {
+            LongList remaining = new LongArrayList(old.positions());
+            remaining.rem(removed.iterator().nextLong());
+            if (!remaining.isEmpty()) updated.add(registerComponent(remaining));
+        } else {
+            // Each survivor still carries its old slot until we register its entire connected piece.
+            NetworkNode[] queue = new NetworkNode[old.nodes().size()];
+            boolean[] visited = new boolean[queue.length];
+            for (LongIterator it = old.positions().iterator(); it.hasNext();) {
+                N root = nodes.get(it.nextLong());
+                if (root == null || root.component != old) continue;
+                int count = walk(root, queue, visited, false);
+                LongList piece = new LongArrayList(count);
+                for (int i = 0; i < count; i++) piece.add(queue[i].getPos());
+                updated.add(registerComponent(piece));
+            }
+        }
+        return publish(GraphChange.topology(updated.contains(old.id()) ? Set.of() : Set.of(old.id()), updated));
+    }
+
+    private UUID registerComponent(LongList positions) {
+        UUID id = canonicalComponentId(definition.id(), positions);
+        registerComponent(id, positions);
+        return id;
     }
 
     private void removeRaw(LongCollection positions) {
         LongSet affectedChunks = new LongOpenHashSet();
-        removeRaw(positions, affectedChunks);
+        removeRaw(positions, affectedChunks, true);
         compactChunks(affectedChunks);
     }
 
-    private void removeRaw(LongCollection positions, LongSet affectedChunks) {
+    private void removeRaw(LongCollection positions, LongSet affectedChunks, boolean unlink) {
         for (LongIterator iterator = positions.iterator(); iterator.hasNext();) {
             long position = iterator.nextLong();
             N removed = nodes.remove(position);
             if (removed == null) continue;
-            for (LongIterator it = removed.connections.iterator(); it.hasNext();) {
-                N node = nodes.get(it.nextLong());
-                if (node != null) node.connections.remove(position);
+            if (unlink) {
+                for (var neighbor : removed.neighbors) neighbor.unlink(removed);
             }
+            removed.disconnect();
             affectedChunks.add(PackedPosition.chunk(position));
-            memberships.remove(position);
             records.removeNode(position);
         }
     }
@@ -404,24 +438,13 @@ public class NetworkGraph<N extends NetworkNode> {
         return publish(GraphChange.metadata(collectComponentIds(positions, new HashSet<>()), positions));
     }
 
-    private GraphChange rebuild(UUID oldId, LongSet seeds) {
-        Component removed = components.remove(oldId);
-        if (removed != null) members(removed).forEach((long position) -> memberships.remove(position));
-        Set<UUID> updated = collectComponentIds(seeds, new HashSet<>());
-        return publish(GraphChange.topology(updated.contains(oldId) ? Set.of() : Set.of(oldId), updated));
-    }
-
     private Set<UUID> collectComponentIds(Collection<Long> positions, Set<UUID> ids) {
-        LongIterator iterator = packedIterator(positions);
+        LongIterator iterator = LongIterators.asLongIterator(positions.iterator());
         while (iterator.hasNext()) {
             Component component = component(iterator.nextLong());
             if (component != null) ids.add(component.id());
         }
         return ids;
-    }
-
-    private static LongIterator packedIterator(Collection<Long> positions) {
-        return positions instanceof LongCollection packed ? packed.iterator() : LongIterators.asLongIterator(positions.iterator());
     }
 
     private GraphChange topologyChanged(Set<UUID> removed, Set<UUID> updated, double addedDistance) {
@@ -438,7 +461,6 @@ public class NetworkGraph<N extends NetworkNode> {
         Set<UUID> removed = Set.copyOf(components.keySet());
         nodes.clear();
         chunks.clear();
-        memberships.clear();
         components.clear();
         records.clear();
         publish(GraphChange.topology(removed, Set.of()));
@@ -485,82 +507,100 @@ public class NetworkGraph<N extends NetworkNode> {
 
     /** Route results are valid while the owning graph remains unchanged. */
     public final class ShortestPaths {
-        private final long start;
-        private final Long2DoubleOpenHashMap costs;
-        private final Long2LongOpenHashMap previous;
+        private final N start;
+        private final double[] costs;
+        private final NetworkNode[] previous;
 
-        private ShortestPaths(long start, Long2DoubleOpenHashMap costs, Long2LongOpenHashMap previous) {
+        private ShortestPaths(N start) {
             this.start = start;
-            this.costs = costs;
-            this.previous = previous;
+            int size = start == null ? 0 : start.component.nodes().size();
+            costs = new double[size];
+            previous = new NetworkNode[size];
+            if (start != null) previous[start.index] = start;
+        }
+
+        private N reachable(long target) {
+            N node = nodes.get(target);
+            return start != null && node != null && node.component == start.component && previous[node.index] != null ? node : null;
         }
 
         public double costTo(long target) {
-            return costs.containsKey(target) ? costs.get(target) : Double.POSITIVE_INFINITY;
+            N node = reachable(target);
+            return node == null ? Double.POSITIVE_INFINITY : costs[node.index];
         }
 
         public List<N> pathTo(long target) {
-            if (!costs.containsKey(target)) return List.of();
+            N node = reachable(target);
+            if (node == null) return List.of();
             List<N> route = new ArrayList<>();
-            for (long current = target; current != start; current = previous.get(current)) {
-                route.add(nodes.get(current));
+            while (node != start) {
+                route.add(node);
+                node = member(previous[node.index]);
             }
-            route.add(nodes.get(start));
+            route.add(start);
             Collections.reverse(route);
             return route;
         }
     }
 
-    private ShortestPaths search(long start, N target, Predicate<N> canTraverse, EdgeCost<N> edgeCost,
-                                 EdgeCost<N> heuristic) {
-        boolean singleTarget = target != null;
-        long end = singleTarget ? target.getPos() : 0;
-        Long2DoubleOpenHashMap costs = new Long2DoubleOpenHashMap();
-        costs.defaultReturnValue(singleTarget ? Double.MAX_VALUE : Double.POSITIVE_INFINITY);
-        Long2LongOpenHashMap previous = new Long2LongOpenHashMap();
-        N startNode = nodes.get(start);
-        if (startNode == null) return new ShortestPaths(start, costs, previous);
-        PriorityQueue<Frame> open = new PriorityQueue<>();
-        costs.put(start, 0.0);
-        double initialHeuristic = singleTarget ? heuristic.cost(startNode, target) : 0.0;
-        open.add(new Frame(start, 0.0, Double.isFinite(initialHeuristic) && initialHeuristic > 0.0 ? initialHeuristic : 0.0));
+    // Only nodes owned by this graph can be linked together.
+    @SuppressWarnings("unchecked")
+    private N member(NetworkNode node) { return (N) node; }
+
+    private ShortestPaths search(long start, N target, Predicate<N> canTraverse, EdgeCost<N> edgeCost, EdgeCost<N> heuristic) {
+        N origin = nodes.get(start);
+        ShortestPaths paths = new ShortestPaths(origin);
+        if (origin == null) return paths;
+        PriorityQueue<Frame<N>> open = new PriorityQueue<>();
+        open.add(new Frame<>(origin, 0.0, 0.0));
         while (!open.isEmpty()) {
-            Frame frame = open.poll();
-            long current = frame.position();
-            if (frame.cost() != costs.get(current)) continue;
-            if (singleTarget && current == end) break;
-            N currentNode = nodes.get(current);
-            for (LongIterator it = currentNode.connections.iterator(); it.hasNext();) {
-                long neighbor = it.nextLong();
-                N next = nodes.get(neighbor);
-                if (next == null
-                        || (singleTarget && neighbor != end && !definition.traversable(next))) continue;
-                double step = edgeCost.cost(currentNode, next);
-                if (!Double.isFinite(step) || step < 0.0) continue;
-                double cost = frame.cost() + step;
-                if (cost < costs.get(neighbor)) {
-                    costs.put(neighbor, cost);
-                    previous.put(neighbor, current);
-                    if (!singleTarget && !canTraverse.test(next)) continue;
-                    double estimate = singleTarget ? heuristic.cost(next, target) : 0.0;
-                    double priority = cost + (Double.isFinite(estimate) && estimate > 0.0 ? estimate : 0.0);
-                    open.add(new Frame(neighbor, cost, priority));
+            Frame<N> frame = open.poll();
+            N current = frame.node();
+            if (frame.cost() != paths.costs[current.index]) continue;
+            if (current == target) break;
+            for (var neighbor : current.neighbors) {
+                N from = current;
+                N next = member(neighbor);
+                double cost = frame.cost();
+                while (true) {
+                    if (target != null && next != target && !definition.traversable(next)) break;
+                    double step = edgeCost.cost(from, next);
+                    if (!Double.isFinite(step) || step < 0.0) break;
+                    cost += step;
+                    int index = next.index;
+                    if (!Double.isFinite(cost) || (paths.previous[index] != null && cost >= paths.costs[index])) break;
+                    paths.costs[index] = cost;
+                    paths.previous[index] = from;
+                    if (target == null) {
+                        if (!canTraverse.test(next) || next.neighbors.length == 1) break;
+                        // A cheaper approach from the other end can still improve a road's interior.
+                        if (next.neighbors.length == 2) {
+                            N exit = member(next.neighbors[next.neighbors[0] == from ? 1 : 0]);
+                            from = next;
+                            next = exit;
+                            continue;
+                        }
+                    }
+                    double estimate = target == null ? 0.0 : heuristic.cost(next, target);
+                    double priority = Double.isFinite(estimate) && estimate > 0.0 ? cost + estimate : cost;
+                    open.add(new Frame<>(next, cost, priority));
+                    break;
                 }
             }
         }
-        return new ShortestPaths(start, costs, previous);
+        return paths;
     }
 
-    private record Frame(long position, double cost, double score) implements Comparable<Frame> {
+    private record Frame<N>(N node, double cost, double score) implements Comparable<Frame<N>> {
         @Override
-        public int compareTo(Frame other) { return Double.compare(score, other.score); }
+        public int compareTo(Frame<N> other) { return Double.compare(score, other.score); }
     }
 
     public GraphSnapshot<N> snapshot(UUID componentId, boolean network) {
         Component component = components.get(componentId);
         if (component == null) throw new IllegalArgumentException("Unknown component " + componentId);
         List<GraphSnapshot.Entry<N>> entries = new ArrayList<>(component.nodes().size());
-        members(component).forEach((long position) -> entries.add(snapshotEntry(position, network, true)));
+        component.positions().forEach((long position) -> entries.add(snapshotEntry(position, network, true)));
         return new GraphSnapshot<>(componentId, entries);
     }
 
@@ -579,7 +619,8 @@ public class NetworkGraph<N extends NetworkNode> {
 
     private GraphSnapshot.Entry<N> snapshotEntry(long position, boolean network, boolean topology) {
         N node = nodes.get(position);
-        return new GraphSnapshot.Entry<>(detach(node), topology ? node.connections.toLongArray() : new long[0],
+        return new GraphSnapshot.Entry<>(detach(node),
+                topology ? node.connectionArray() : new long[0],
                 records.snapshot(position, network));
     }
 
@@ -589,7 +630,8 @@ public class NetworkGraph<N extends NetworkNode> {
         for (GraphSnapshot<N> snapshot : snapshots) {
             for (GraphSnapshot.Entry<N> entry : snapshot.nodes()) {
                 long position = entry.node().getPos();
-                if (!snapshot.id().equals(memberships.get(position)) || entry.adjacency().length != 0
+                N node = nodes.get(position);
+                if (node == null || !snapshot.id().equals(node.component.id()) || entry.adjacency().length != 0
                         || replacements.putIfAbsent(position, entry) != null) {
                     throw new IllegalArgumentException("Invalid metadata node");
                 }
@@ -613,86 +655,117 @@ public class NetworkGraph<N extends NetworkNode> {
 
     /** Apply the entire batch before exposing the new component boundaries. */
     public GraphChange apply(boolean replaceAll, Collection<UUID> deleted, List<GraphSnapshot<N>> snapshots) {
-        Set<UUID> removed = new HashSet<>();
         if (unavailable) return GraphChange.noop();
-        Set<UUID> replaced = new HashSet<>(replaceAll ? components.keySet() : deleted);
-        snapshots.forEach(snapshot -> replaced.add(snapshot.id()));
-        validateSnapshots(replaced, snapshots);
-        LongSet affectedChunks = new LongOpenHashSet();
-        for (UUID id : replaced) {
-            Component old = components.remove(id);
-            if (old == null) continue;
-            removed.add(id);
-            removeRaw(members(old), affectedChunks);
-        }
-        compactChunks(affectedChunks);
-        // All nodes must exist before restoring cross-entry connections.
-        for (GraphSnapshot<N> snapshot : snapshots) {
-            for (GraphSnapshot.Entry<N> entry : snapshot.nodes()) add(detach(entry.node()));
-        }
-        Set<UUID> updated = new HashSet<>();
-        for (GraphSnapshot<N> snapshot : snapshots) {
+        return install(replaceAll, deleted, snapshots, prepare(definition, snapshots));
+    }
+
+    /** Construct and validate only detached data. Never read a live graph on a worker. */
+    static <N extends NetworkNode> NetworkGraph<N> prepare(NetworkDefinition<N> definition, List<GraphSnapshot<N>> snapshots) {
+        NetworkGraph<N> next = new NetworkGraph<>(definition);
+        Set<UUID> ids = new HashSet<>();
+        for (var snapshot : snapshots) {
+            if (!ids.add(snapshot.id())) throw new IllegalArgumentException("Duplicate component");
+            if (snapshot.nodes().isEmpty()) continue;
             LongList members = new LongArrayList(snapshot.nodes().size());
-            for (GraphSnapshot.Entry<N> entry : snapshot.nodes()) {
-                N node = nodes.get(entry.node().getPos());
+            for (var entry : snapshot.nodes()) {
+                N node = next.detach(entry.node());
+                if (next.add(node) != node) throw new IllegalArgumentException("Duplicate node in update");
                 members.add(node.getPos());
-                for (long neighbor : entry.adjacency()) {
-                    if (neighbor != node.getPos() && nodes.containsKey(neighbor)) node.connections.add(neighbor);
+                next.restoreRecords(node.getPos(), entry.records());
+            }
+            for (var entry : snapshot.nodes()) {
+                long[] links = entry.adjacency();
+                if (links.length == 0) continue;
+                N node = next.nodes.get(entry.node().getPos());
+                NetworkNode[] neighbors = new NetworkNode[links.length];
+                for (int i = 0; i < links.length; i++) {
+                    N other = next.nodes.get(links[i]);
+                    if (other == null || other == node || other.component != null) {
+                        throw new IllegalArgumentException("Invalid component adjacency");
+                    }
+                    neighbors[i] = other;
                 }
-                restoreRecords(node.getPos(), entry.records());
+                node.setNeighbors(neighbors);
             }
-            if (!members.isEmpty()) {
-                registerComponent(snapshot.id(), members);
-                updated.add(snapshot.id());
+            next.registerComponent(snapshot.id(), members);
+            int size = members.size();
+            if (size > 1 && walk(next.nodes.get(members.getLong(0)), new NetworkNode[size], new boolean[size], true) != size) {
+                throw new IllegalArgumentException("Disconnected component");
             }
+        }
+        return next;
+    }
+
+    private static int walk(NetworkNode root, NetworkNode[] queue, boolean[] visited, boolean validate) {
+        queue[0] = root;
+        visited[root.index] = true;
+        int count = 1;
+        for (int i = 0; i < count; i++) {
+            NetworkNode node = queue[i];
+            for (var other : node.neighbors) {
+                if (validate && !other.connected(node)) throw new IllegalArgumentException("Asymmetric component adjacency");
+                if (visited[other.index]) continue;
+                visited[other.index] = true;
+                queue[count++] = other;
+            }
+        }
+        return count;
+    }
+
+    /** Consume a prepared batch once, on the graph's owning thread. */
+    GraphChange install(boolean replaceAll, Collection<UUID> deleted, List<GraphSnapshot<N>> snapshots, NetworkGraph<N> next) {
+        if (unavailable) return GraphChange.noop();
+        Set<UUID> removed = new HashSet<>(replaceAll ? components.keySet() : deleted);
+        if (!replaceAll) {
+            snapshots.forEach(snapshot -> removed.add(snapshot.id()));
+            removed.retainAll(components.keySet());
+        }
+        Set<UUID> updated = next.components.keySet();
+        int retained = nodes.size();
+        for (UUID id : removed) retained -= components.get(id).nodes().size();
+        if (retained <= nodes.size() - retained + (long) next.size()) {
+            // Carry the smaller side into the detached graph before publishing any changes.
+            if (retained > 0) {
+                updated = Set.copyOf(updated);
+                for (Component component : components.values()) {
+                    if (!removed.contains(component.id())) next.retain(component, this);
+                }
+            }
+            nodes = next.nodes;
+            chunks = next.chunks;
+            components = next.components;
+            records.replaceAll(next.records);
+        } else {
+            // Partial deltas still have to respect positions and unique keys in untouched components.
+            LongPredicate replacing = pos -> {
+                N node = nodes.get(pos);
+                return node != null && removed.contains(node.component.id());
+            };
+            for (LongIterator it = next.nodes.keySet().iterator(); it.hasNext();) {
+                long position = it.nextLong();
+                if (nodes.containsKey(position) && !replacing.test(position)) {
+                    throw new IllegalArgumentException("Update overlaps an unchanged component");
+                }
+            }
+            records.validateMerge(next.records, replacing);
+            LongSet affectedChunks = new LongOpenHashSet();
+            for (UUID id : removed) removeRaw(components.remove(id).positions(), affectedChunks, false);
+            compactChunks(affectedChunks);
+            next.nodes.values().forEach(this::add);
+            components.putAll(next.components);
+            records.merge(next.records);
         }
         return topologyChanged(removed, updated, 0.0);
     }
 
-    private void validateSnapshots(Set<UUID> replaced, List<GraphSnapshot<N>> snapshots) {
-        Set<UUID> ids = new HashSet<>();
-        LongSet positions = new LongOpenHashSet();
-        RecordStore staged = new RecordStore();
-        LongPredicate replacing = pos -> replaced.contains(memberships.get(pos));
-        for (GraphSnapshot<N> snapshot : snapshots) {
-            if (!ids.add(snapshot.id())) throw new IllegalArgumentException("Duplicate component");
-            Long2ObjectOpenHashMap<GraphSnapshot.Entry<N>> adjacency =
-                    new Long2ObjectOpenHashMap<>(snapshot.nodes().size());
-            for (GraphSnapshot.Entry<N> entry : snapshot.nodes()) {
-                long position = entry.node().getPos();
-                if (!positions.add(position)) throw new IllegalArgumentException("Duplicate node in update");
-                if (nodes.containsKey(position) && !replaced.contains(memberships.get(position))) {
-                    throw new IllegalArgumentException("Update overlaps an unchanged component");
-                }
-                adjacency.put(position, entry);
-                if (!entry.records().isEmpty()) {
-                    for (var record : entry.records().entrySet()) {
-                        validateRecord(entry.node(), record.getKey(), record.getValue(), replacing, staged);
-                    }
-                }
-            }
-            for (var entry : Long2ObjectMaps.fastIterable(adjacency)) {
-                for (long neighbor : entry.getValue().adjacency()) {
-                    if (neighbor == entry.getLongKey() || !containsConnection(adjacency.get(neighbor), entry.getLongKey())) {
-                        throw new IllegalArgumentException("Invalid component adjacency");
-                    }
-                }
-            }
-            if (adjacency.size() > 1) {
-                long start = snapshot.nodes().get(0).node().getPos();
-                LongSet visited = traverse(start, new LongOpenHashSet(adjacency.size()),
-                        pos -> LongIterators.wrap(adjacency.get(pos).adjacency()), pos -> true);
-                if (visited.size() != adjacency.size()) throw new IllegalArgumentException("Disconnected component");
-            }
+    private void retain(Component component, NetworkGraph<N> source) {
+        components.put(component.id(), component);
+        for (LongIterator it = component.positions().iterator(); it.hasNext();) {
+            long position = it.nextLong();
+            N node = source.nodes.get(position);
+            if (add(node) != node) throw new IllegalArgumentException("Update overlaps an unchanged component");
+            source.records.copyNode(position, records);
         }
-    }
-
-    private static boolean containsConnection(GraphSnapshot.Entry<?> entry, long position) {
-        if (entry == null) return false;
-        for (long neighbor : entry.adjacency()) {
-            if (neighbor == position) return true;
-        }
-        return false;
     }
 
     @SuppressWarnings("unchecked")

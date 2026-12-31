@@ -94,8 +94,9 @@ public final class MapRegionTest {
 
     private static byte[] raster(int... quadrants) {
         byte[] pixels = new byte[256];
-        for (int z=0;z<16;z++) for(int x=0;x<16;x++)
-            pixels[z*16+x]=(byte)quadrants[(z/8)*2+x/8];
+        for (int z = 0; z < 16; z++)
+            for (int x = 0; x < 16; x++)
+                pixels[z * 16 + x] = (byte) quadrants[(z / 8) * 2 + x / 8];
         return pixels;
     }
 }

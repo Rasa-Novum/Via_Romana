@@ -199,6 +199,8 @@
 
   "via_romana.midnightconfig.fog_of_war_distance": "Fog of War Distance",
   "via_romana.midnightconfig.fog_of_war_distance.tooltip": "The radius (in chunks) around charted areas that will be rendered on the map (this will impact performance).",
+  "via_romana.midnightconfig.map_atlas_max_rows": "Max Terrain Atlas Rows",
+  "via_romana.midnightconfig.map_atlas_max_rows.tooltip": "Applies on world join. Starts at 2 rows. Estimated VRAM at 14.4 MiB per row (2 = 29, 4 = 58, 8 = 116, 14 = 202 MiB). Old and new textures briefly overlap during growth. Lower limits may reduce detail when zoomed out.",
   "via_romana.midnightconfig.spline_animation_time": "Map Path Animation Time",
   "via_romana.midnightconfig.spline_animation_time.tooltip": "The time (in seconds) it takes for the path of the teleport screen path to animate (this may impact performance).",
   "via_romana.midnightconfig.map_refresh_interval": "Map Refresh Interval",

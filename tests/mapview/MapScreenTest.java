@@ -43,23 +43,30 @@ public final class MapScreenTest {
         assert MapRenderer.gpuWarmups == 0 && MapRenderer.atlasEnsures == 0;
         MapRenderer.shaderLoaded = true;
         MapRenderer.tickWarmup();
-        assert MapRenderer.gpuWarmups == 1 && MapRenderer.atlasEnsures == 0;
+        assert MapRenderer.gpuWarmups == 1 && MapRenderer.atlasEnsures == 1;
         MapRenderer.tickWarmup();
-        assert MapRenderer.gpuWarmups == 1 && MapRenderer.atlasEnsures == 0;
+        assert MapRenderer.gpuWarmups == 1 && MapRenderer.atlasEnsures == 1;
         MapRenderer.inWorld = true;
         MapRenderer.setWarmup(List.of(), fitted, null);
         MapRenderer.tickWarmup();
-        assert MapRenderer.gpuWarmups == 1 && MapRenderer.atlasEnsures == 0;
+        assert MapRenderer.gpuWarmups == 1 && MapRenderer.atlasEnsures == 1;
         MapRenderer.setWarmup(List.of(new net.rasanovum.cartography.map.MapArea(
                 new net.minecraft.resources.ResourceKey<>("overworld"), 0, 0, 16, 16)), fitted, null);
         MapRenderer.tickWarmup();
-        assert MapRenderer.gpuWarmups == 1 && MapRenderer.atlasEnsures == 1;
+        var manager = MapRenderer.ClientMapManager.getInstance();
+        assert manager.tiles.areas == 0 && MapRenderer.atlasEnsures == 1;
+        manager.ready = true;
+        MapRenderer.tickWarmup();
+        assert manager.tiles.areas == 1 && MapRenderer.atlasEnsures == 2;
+        int checks = manager.checks;
+        for (int i = 0; i < 1000; i++) MapRenderer.tickWarmup();
+        assert manager.checks == checks && manager.tiles.areas == 1 && MapRenderer.atlasEnsures == 2;
         MapSurface.clearScreenCache();
         MapRenderer.tickWarmup();
         assert MapRenderer.gpuWarmups == 1;
         MapRenderer.clearCache();
         MapRenderer.tickWarmup();
-        assert MapRenderer.gpuWarmups == 2;
+        assert MapRenderer.gpuWarmups == 2 && manager.tiles.areas == 2;
         System.out.println("Screen reuse, reload and boot warmup passed");
     }
 }

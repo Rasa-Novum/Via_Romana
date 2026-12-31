@@ -7,15 +7,16 @@ import net.rasanovum.cartography.map.terrain.TerrainSection;
 import net.rasanovum.rosetta.network.RosettaPacket;
 
 public record MapSectionS2C(long epoch, long batch, int x, int z, int section, long revision,
-                            int total, int offset, byte[] data) implements RosettaPacket {
+        int total, int offset, byte[] data) implements RosettaPacket {
     public static final int FRAGMENT = 24 * 1024;
 
     public MapSectionS2C {
         if (epoch <= 0 || batch <= 0 || total < 0 || total > TerrainSection.MAX_BYTES
                 || offset < 0 || offset > total || data.length > FRAGMENT || data.length > total - offset
                 || Math.abs((long) x) > 60000 || Math.abs((long) z) > 60000
-                || (total == 0 ? section != -1 || offset != 0 || data.length != 0
-                : !TerrainSection.valid(section) || revision <= 0 || data.length == 0)) {
+                || (total == 0
+                        ? section != -1 || offset != 0 || data.length != 0
+                        : !TerrainSection.valid(section) || revision <= 0 || data.length == 0)) {
             throw new IllegalArgumentException("Invalid terrain section fragment");
         }
     }

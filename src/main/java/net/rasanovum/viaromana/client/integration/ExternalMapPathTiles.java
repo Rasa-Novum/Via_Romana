@@ -22,20 +22,18 @@ public final class ExternalMapPathTiles {
 
     private ExternalMapPathTiles() {}
 
-    public static Set<PathTile> changedTiles(
-            List<PathRasterizer.Segment> previous, List<PathRasterizer.Segment> current) {
+    public static Set<PathTile> changedTiles(List<PathRasterizer.Segment> previous, List<PathRasterizer.Segment> current) {
         Set<PathRasterizer.Segment> changed = new HashSet<>(current);
-        changed.removeAll(previous);
+        previous.forEach(changed::remove);
         Set<PathRasterizer.Segment> removed = new HashSet<>(previous);
-        removed.removeAll(current);
+        current.forEach(removed::remove);
         changed.addAll(removed);
         Set<PathTile> tiles = new HashSet<>();
         changed.forEach(segment -> forEachOccupiedTile(segment, tiles::add));
         return tiles;
     }
 
-    public static List<BakedPathTile> bakeTiles(
-            List<PathRasterizer.Segment> segments, Set<PathTile> tiles) {
+    public static List<BakedPathTile> bakeTiles(List<PathRasterizer.Segment> segments, Set<PathTile> tiles) {
         if (segments.isEmpty() || tiles.isEmpty()) return List.of();
 
         Map<PathTile, List<PathRasterizer.Segment>> buckets = new HashMap<>();

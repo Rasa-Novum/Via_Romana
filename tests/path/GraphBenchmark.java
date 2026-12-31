@@ -24,7 +24,7 @@ public final class GraphBenchmark {
         }
         long[][] times = new long[7][];
         for (int i = 0; i < times.length; i++) times[i] = measure(graph);
-        String[] names = {"create_20k", "nearest_50k", "nearby_20k", "routes_20", "save_20k", "load_20k"};
+        String[] names = { "create_20k", "nearest_50k", "nearby_20k", "routes_20", "save_20k", "load_20k" };
         for (int column = 0; column < names.length; column++) {
             long[] samples = new long[times.length];
             for (int row = 0; row < times.length; row++) samples[row] = times[row][column];

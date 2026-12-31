@@ -29,7 +29,8 @@ public final class HudMessageManager {
 
     public static void queueMessage(Component message) {
         if (messageQueue.stream().map(TextCompat::translationKey)
-                .anyMatch(HudMessageManager::isFinalMessage)) return;
+                .anyMatch(HudMessageManager::isFinalMessage))
+            return;
 
         String key = TextCompat.translationKey(message);
         if (isFinalMessage(key)) messageQueue.clear();

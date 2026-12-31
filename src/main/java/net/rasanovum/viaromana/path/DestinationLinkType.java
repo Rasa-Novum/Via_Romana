@@ -39,13 +39,7 @@ public record DestinationLinkType(
             true,
             (metadata, playerId) -> playerId != null && playerId.equals(metadata.privateOwner()));
 
-    public static DestinationLinkType register(
-            ResourceLocation key,
-            String translationKey,
-            boolean selectable,
-            boolean teleportTarget,
-            boolean requiresOwner,
-            AccessRule accessRule) {
+    public static DestinationLinkType register(ResourceLocation key, String translationKey, boolean selectable, boolean teleportTarget, boolean requiresOwner, AccessRule accessRule) {
         return BY_KEY.retain(
                 new DestinationLinkType(key, translationKey, selectable, teleportTarget, requiresOwner, accessRule),
                 (previous, value) -> previous.selectable() == value.selectable()

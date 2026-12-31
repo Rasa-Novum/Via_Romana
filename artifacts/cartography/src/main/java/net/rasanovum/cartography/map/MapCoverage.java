@@ -58,8 +58,7 @@ public record MapCoverage(int minX, int minZ, int maxX, int maxZ) {
     }
 
     /** Stage the union locally so a failed limit check queues nothing. */
-    static void enumerate(Collection<MapCoverage> coverages, BiConsumer<MapCoverage, Long> addRegion,
-                          IntSupplier regionCount) {
+    static void enumerate(Collection<MapCoverage> coverages, BiConsumer<MapCoverage, Long> addRegion, IntSupplier regionCount) {
         for (MapCoverage coverage : coverages) {
             if (coverage.regions() > MAX_REGIONS) {
                 throw new IllegalArgumentException("Map extent exceeds the region inventory budget");

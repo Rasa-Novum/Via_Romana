@@ -1,9 +1,7 @@
 package net.rasanovum.viaromana.travel;
 
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -19,6 +17,7 @@ import net.rasanovum.viaromana.ViaRomanaConfig.TravelMode;
 import net.rasanovum.viaromana.ViaRomanaPermissions;
 import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationContext;
 import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationFilter;
+import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationOption;
 import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationPresentationPayload;
 import net.rasanovum.viaromana.api.travel.DestinationApi.DestinationRequestContext;
 import net.rasanovum.viaromana.api.travel.RouteApi.RoutePlan;
@@ -33,7 +32,6 @@ import net.rasanovum.viaromana.core.LinkHandler;
 import net.rasanovum.viaromana.init.ContentInit;
 import net.rasanovum.viaromana.network.ServerRequestValidator;
 import net.rasanovum.viaromana.network.packets.DestinationResponseS2C;
-import net.rasanovum.viaromana.path.DestinationIcon;
 import net.rasanovum.viaromana.path.DestinationMetadata;
 import net.rasanovum.viaromana.path.Node;
 import net.rasanovum.viaromana.path.PathGraph;
@@ -66,7 +64,8 @@ public final class TravelService {
     public static void handleDestinationRequest(ServerPlayer player, BlockPos sourceSignPos, boolean autoWalkRequested) {
         ServerLevel level = EntityCompat.getPlayerServerLevel(player);
         if (!player.isAlive() || PathUtils.isInvalidDimension(level)
-                || !ServerRequestValidator.allowDestinationRequest(player)) return;
+                || !ServerRequestValidator.allowDestinationRequest(player))
+            return;
         PathGraph graph = PathNetwork.TYPE.server(level);
 
         try (PerformanceEvent event = PerformanceEvent.start("map.destination response")) {
@@ -75,27 +74,18 @@ public final class TravelService {
         }
     }
 
-    private static void sendDestinationResponse(
-            ServerPlayer player, ServerLevel level, PathGraph graph, BlockPos sourceSignPos, Node sourceNode,
-            boolean autoWalkRequested) {
+    private static void sendDestinationResponse(ServerPlayer player, ServerLevel level, PathGraph graph, BlockPos sourceSignPos, Node sourceNode, boolean autoWalkRequested) {
         ScopeNetwork network = graph.getOrDiscoverNetwork(sourceNode);
-        RouteCache routes = new RouteCache(true);
+        if (network == null) return;
         List<DestinationFilter> filters = TravelRegistry.destinationFilters();
         List<DestinationContext> destinations = new ArrayList<>();
-        Map<DestinationContext, DestinationMetadata> authorized = new IdentityHashMap<>();
-        for (long position : network.nodes()) {
-            DestinationMetadata metadata = graph.getDestination(position).orElse(null);
-            if (metadata == null) continue;
-            Node target = graph.node(position).orElse(null);
-            authorizeDestination(player, level, graph, sourceNode, target, metadata, network, routes, filters)
-                    .ifPresent(context -> {
-                        destinations.add(context);
-                        authorized.put(context, metadata);
-                    });
-        }
+        visitDestinations(player, graph, sourceNode, network, (target, metadata, route) -> {
+            var destination = new DestinationContext(player, level, graph, sourceNode, target, network, metadata, route);
+            validateDestination(destination, filters).ifPresent(destinations::add);
+        });
 
-        DestinationRequestContext context =
-                new DestinationRequestContext(player, level, graph, sourceSignPos, sourceNode, network, destinations);
+        DestinationRequestContext context = new DestinationRequestContext(player, level, graph, sourceSignPos, sourceNode, network,
+                destinations);
 
         if (canRequestTravel(player, autoWalkRequested)) {
             for (var policy : TravelRegistry.destinationSelectionPolicies()) {
@@ -107,14 +97,13 @@ public final class TravelService {
             }
         }
 
-        var infos = toDestinationInfos(destinations, authorized);
-        for (var packet : DestinationResponseS2C.pages(infos, sourceSignPos, sourceNode.getBlockPos(), network.id())) {
+        var options = destinationOptions(destinations);
+        for (var packet : DestinationResponseS2C.pages(options, sourceSignPos, sourceNode.getBlockPos(), network.id())) {
             RosettaNetwork.sendToPlayer(packet, player);
         }
     }
 
-    public static TravelStartResult requestTravel(
-            ServerPlayer player, BlockPos sourceSignPos, BlockPos targetPos, boolean autoWalkRequested) {
+    public static TravelStartResult requestTravel(ServerPlayer player, BlockPos sourceSignPos, BlockPos targetPos, boolean autoWalkRequested) {
         if (!canImmersiveTravel()) return fail(player, Component.translatable("message.via_romana.teleport_disabled"));
         ServerLevel level = EntityCompat.getPlayerServerLevel(player);
         if (!player.isAlive() || PathUtils.isInvalidDimension(level)) {
@@ -155,7 +144,8 @@ public final class TravelService {
         for (TravelRule rule : rules) {
             TravelDecision decision = rule.validate(context);
             if (!decision.allowed()) {
-                return fail(player, decision.message() != null ? decision.message()
+                return fail(player, decision.message() != null
+                        ? decision.message()
                         : Component.translatable("message.via_romana.cannot_warp"));
             }
         }
@@ -225,65 +215,78 @@ public final class TravelService {
         }
         if (!ViaRomanaConfig.remote_map_access
                 || (!player.getMainHandItem().is(ContentInit.CHARTING_MAP.get())
-                && !player.getOffhandItem().is(ContentInit.CHARTING_MAP.get()))) {
+                        && !player.getOffhandItem().is(ContentInit.CHARTING_MAP.get()))) {
             return Optional.empty();
         }
         return graph.nearest(player.blockPosition().asLong(), PathUtils.linkRange());
     }
 
-    private static Optional<DestinationContext> authorizeTarget(
-            ServerPlayer player, ServerLevel level, PathGraph graph, Node source, Node target) {
-        if (target == null) return Optional.empty();
-        return authorizeDestination(player, level, graph, source, target, graph.getDestination(target.getPos()).orElse(null),
-                graph.getOrDiscoverNetwork(source), new RouteCache(false), TravelRegistry.destinationFilters());
+    private static Optional<DestinationContext> authorizeTarget(ServerPlayer player, ServerLevel level, PathGraph graph, Node source, Node target) {
+        ScopeNetwork network = graph.getOrDiscoverNetwork(source);
+        if (target == null || network == null) return Optional.empty();
+        DestinationMetadata metadata = graph.getDestination(target.getPos()).orElse(null);
+        if (!eligible(player, graph, source, target, metadata, network)) return Optional.empty();
+        RoutePlan route = new RoutePlan(graph.findPath(source.getPos(), target.getPos()));
+        if (route.isEmpty()) return Optional.empty();
+        var destination = new DestinationContext(player, level, graph, source, target, network, metadata, route);
+        return validateDestination(destination, TravelRegistry.destinationFilters());
     }
 
-    private static Optional<DestinationContext> authorizeDestination(ServerPlayer player, ServerLevel level,
-            PathGraph graph, Node sourceNode, Node targetNode, DestinationMetadata metadata, ScopeNetwork network,
-            RouteCache routeCache, List<DestinationFilter> filters) {
-        if (targetNode == null
-                || metadata == null
-                || targetNode.getPos() == sourceNode.getPos()
-                || !targetNode.getType().canTeleport()) {
-            return Optional.empty();
-        }
-        var component = graph.component(targetNode.getPos());
-        if (component == null || !network.id().equals(component.id())) return Optional.empty();
+    @FunctionalInterface
+    public interface DestinationVisitor {
+        void accept(Node target, DestinationMetadata metadata, RoutePlan route);
+    }
 
-        if (LinkHandler.pruneIfAir(level, metadata)) return Optional.empty();
-        if (!metadata.settings().linkType().teleportTarget()
-                || !metadata.isAccessibleBy(player.getUUID())) {
-            return Optional.empty();
+    /** One lazy search per visit. Returns pathfinding nanoseconds when debug logging is enabled. */
+    public static long visitDestinations(Player player, PathGraph graph, Node source, ScopeNetwork network, DestinationVisitor visitor) {
+        long searchNanos = 0L;
+        PathGraph.ShortestPaths paths = null;
+        for (Node target : graph.destinationNodes(network)) {
+            long position = target.getPos();
+            DestinationMetadata metadata = graph.getDestination(position).orElse(null);
+            if (!eligible(player, graph, source, target, metadata, network)) continue;
+            if (paths == null) {
+                boolean debug = ViaRomanaConfig.logging_enum == ViaRomanaConfig.LoggingEnum.DEBUG;
+                long startedAt = debug ? System.nanoTime() : 0L;
+                paths = graph.shortestPaths(source.getPos());
+                if (debug) searchNanos = System.nanoTime() - startedAt;
+            }
+            var routes = paths;
+            RoutePlan route = RoutePlan.deferred(routes.costTo(position), () -> routes.pathTo(position));
+            if (!route.isEmpty()) visitor.accept(target, metadata, route);
         }
+        return searchNanos;
+    }
 
-        RoutePlan route = routeCache.resolve(graph, sourceNode, targetNode);
-        if (route.isEmpty()) return Optional.empty();
-        DestinationContext context = new DestinationContext(
-                player, level, graph, sourceNode, targetNode, network, () -> route);
+    private static boolean eligible(Player player, PathGraph graph, Node source, Node target, DestinationMetadata metadata, ScopeNetwork network) {
+        if (target == null || metadata == null || target.getPos() == source.getPos()
+                || !target.getType().canTeleport())
+            return false;
+        var component = graph.component(target.getPos());
+        if (component == null || !network.id().equals(component.id())) return false;
+        return metadata.settings().linkType().teleportTarget() && metadata.isAccessibleBy(player.getUUID());
+    }
+
+    /** Server only. Remove stale links before calling addon filters. */
+    private static Optional<DestinationContext> validateDestination(DestinationContext context, List<DestinationFilter> filters) {
+        if (LinkHandler.pruneIfAir(context.level(), context.metadata())) return Optional.empty();
         for (var filter : filters) {
             if (!filter.allow(context)) return Optional.empty();
         }
         return Optional.of(context);
     }
 
-    private static List<DestinationResponseS2C.DestinationInfo> toDestinationInfos(
-            List<DestinationContext> destinations, Map<DestinationContext, DestinationMetadata> authorized) {
+    private static List<DestinationOption> destinationOptions(List<DestinationContext> destinations) {
         var providers = TravelRegistry.destinationPresentationProviders();
         int remaining = DestinationResponseS2C.MAX_PRESENTATION_BYTES;
-        List<DestinationResponseS2C.DestinationInfo> infos = new ArrayList<>(
+        List<DestinationOption> options = new ArrayList<>(
                 Math.min(destinations.size(), DestinationResponseS2C.MAX_DESTINATIONS));
         for (DestinationContext context : destinations) {
-            if (infos.size() == DestinationResponseS2C.MAX_DESTINATIONS) {
-                ViaRomana.LOGGER.warn("Truncating destination picker at {} entries", infos.size());
+            if (options.size() == DestinationResponseS2C.MAX_DESTINATIONS) {
+                ViaRomana.LOGGER.warn("Truncating destination picker at {} entries", options.size());
                 break;
             }
-            Node destination = context.destinationNode();
-            RoutePlan route = context.route();
-            if (route.isEmpty()) continue;
-            // Only the original context can reuse metadata captured before selection policies ran.
-            DestinationMetadata meta = authorized.get(context);
-            if (meta == null) meta = context.graph().getDestination(destination.getPos()).orElse(null);
-            var settings = meta == null ? null : meta.settings();
+            if (context.route().isEmpty()) continue;
             List<DestinationPresentationPayload> presentationPayloads = new ArrayList<>();
             for (var provider : providers) {
                 if (remaining == 0 || presentationPayloads.size() == DestinationResponseS2C.MAX_PAYLOADS) break;
@@ -295,32 +298,15 @@ public final class TravelService {
                     if (presentationPayloads.size() == DestinationResponseS2C.MAX_PAYLOADS) break;
                 }
             }
-            infos.add(new DestinationResponseS2C.DestinationInfo(
-                    destination.getBlockPos(), settings == null ? "Unknown" : settings.name(), route.distance(),
-                    settings == null ? DestinationIcon.SIGNPOST : settings.icon(), presentationPayloads));
+            options.add(DestinationOption.from(
+                    context.destinationNode(), context.metadata(), context.route(), presentationPayloads));
         }
-        return List.copyOf(infos);
+        return options;
     }
 
     private static TravelStartResult fail(ServerPlayer player, Component message) {
         EntityCompat.displayClientMessage(player, message, true);
         return TravelStartResult.failed(message);
-    }
-
-    private static final class RouteCache {
-        private final boolean multipleDestinations;
-        private PathGraph.ShortestPaths shortestPaths;
-
-        private RouteCache(boolean multipleDestinations) {
-            this.multipleDestinations = multipleDestinations;
-        }
-
-        private RoutePlan resolve(PathGraph graph, Node sourceNode, Node targetNode) {
-            long target = targetNode.getPos();
-            if (!multipleDestinations) return new RoutePlan(graph.findPath(sourceNode.getPos(), target));
-            if (shortestPaths == null) shortestPaths = graph.shortestPaths(sourceNode.getPos());
-            return RoutePlan.deferred(shortestPaths.costTo(target), () -> shortestPaths.pathTo(target));
-        }
     }
 
     private static final class RuleBackedLifecycle implements TravelLifecycle {

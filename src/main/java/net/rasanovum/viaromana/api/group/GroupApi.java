@@ -36,12 +36,13 @@ public final class GroupApi {
 
         default int priority() { return 0; }
 
-        PermissionDecision check(ServerLevel level, ServerPlayer player, Action action,
-                @Nullable Group target, @Nullable Group newParent);
+        PermissionDecision check(ServerLevel level, ServerPlayer player, Action action, @Nullable Group target, @Nullable Group newParent);
     }
 
     public record PermissionDecision(Outcome outcome, @Nullable Component reason) {
-        public enum Outcome { PASS, ALLOW, DENY }
+        public enum Outcome {
+            PASS, ALLOW, DENY
+        }
 
         public static PermissionDecision pass() { return new PermissionDecision(Outcome.PASS, null); }
         public static PermissionDecision allow() { return new PermissionDecision(Outcome.ALLOW, null); }
@@ -58,37 +59,36 @@ public final class GroupApi {
     }
 
     public record Assignment(Mode mode, @Nullable UUID groupId) {
-        public enum Mode { NONE, SUGGEST, ENFORCE }
+        public enum Mode {
+            NONE, SUGGEST, ENFORCE
+        }
 
         public static Assignment none() { return new Assignment(Mode.NONE, null); }
         public static Assignment suggest(UUID groupId) { return new Assignment(Mode.SUGGEST, Objects.requireNonNull(groupId)); }
         public static Assignment enforce(UUID groupId) { return new Assignment(Mode.ENFORCE, Objects.requireNonNull(groupId)); }
     }
 
-    private static final KeyedRegistry<PermissionProvider> PERMISSION_PROVIDERS =
-            new KeyedRegistry<>("group permission provider", provider -> Objects.requireNonNull(provider.id(), "id"));
+    private static final KeyedRegistry<PermissionProvider> PERMISSION_PROVIDERS = new KeyedRegistry<>("group permission provider",
+            provider -> Objects.requireNonNull(provider.id(), "id"));
     private static volatile List<PermissionProvider> orderedPermissionProviders = List.of();
 
-    private static final KeyedRegistry<AssignmentProvider> ASSIGNMENT_PROVIDERS =
-            new KeyedRegistry<>("group assignment provider", provider -> Objects.requireNonNull(provider.id(), "id"));
+    private static final KeyedRegistry<AssignmentProvider> ASSIGNMENT_PROVIDERS = new KeyedRegistry<>("group assignment provider",
+            provider -> Objects.requireNonNull(provider.id(), "id"));
     private static volatile List<AssignmentProvider> orderedAssignmentProviders = List.of();
 
     public static synchronized void registerPermissionProvider(PermissionProvider provider) {
         PERMISSION_PROVIDERS.register(provider);
-        orderedPermissionProviders =
-                PERMISSION_PROVIDERS.ordered(Comparator.comparingInt(PermissionProvider::priority).reversed());
+        orderedPermissionProviders = PERMISSION_PROVIDERS.ordered(Comparator.comparingInt(PermissionProvider::priority).reversed());
     }
 
     public static synchronized void registerAssignmentProvider(AssignmentProvider provider) {
         ASSIGNMENT_PROVIDERS.register(provider);
-        orderedAssignmentProviders =
-                ASSIGNMENT_PROVIDERS.ordered(Comparator.comparingInt(AssignmentProvider::priority).reversed());
+        orderedAssignmentProviders = ASSIGNMENT_PROVIDERS.ordered(Comparator.comparingInt(AssignmentProvider::priority).reversed());
     }
 
     public static List<PermissionProvider> permissionProviders() { return orderedPermissionProviders; }
 
-    public static Assignment resolveAssignment(
-            ServerLevel level, @Nullable ServerPlayer player, BlockPos signPos, BlockPos nodePos) {
+    public static Assignment resolveAssignment(ServerLevel level, @Nullable ServerPlayer player, BlockPos signPos, BlockPos nodePos) {
         Assignment suggestion = Assignment.none();
         for (AssignmentProvider provider : orderedAssignmentProviders) {
             Assignment result = provider.resolve(level, player, signPos, nodePos);
@@ -107,8 +107,12 @@ public final class GroupApi {
     public static List<Group> lineage(Level level, @Nullable UUID groupId) { return GroupStore.get(level).lineage(groupId); }
     public static List<Group> ancestors(Level level, @Nullable UUID groupId) { return GroupStore.get(level).ancestors(groupId); }
     public static List<Group> descendants(Level level, UUID groupId) { return GroupStore.get(level).descendants(groupId); }
-    public static boolean isDescendantOf(Level level, @Nullable UUID groupId, @Nullable UUID ancestorId) { return GroupStore.get(level).isDescendantOf(groupId, ancestorId); }
-    public static Optional<Group> findContaining(Level level, int blockX, int blockZ) { return GroupStore.get(level).findContaining(blockX, blockZ); }
+    public static boolean isDescendantOf(Level level, @Nullable UUID groupId, @Nullable UUID ancestorId) {
+        return GroupStore.get(level).isDescendantOf(groupId, ancestorId);
+    }
+    public static Optional<Group> findContaining(Level level, int blockX, int blockZ) {
+        return GroupStore.get(level).findContaining(blockX, blockZ);
+    }
 
     public static Optional<Group> groupOf(Level level, long nodePos) {
         return PathNetwork.TYPE.get(level).getDestination(nodePos)
@@ -138,7 +142,7 @@ public final class GroupApi {
         List<Node> nodes = new ArrayList<>();
         for (UUID id : targetIds) {
             var positions = graph.records().indexed(PathNetwork.DESTINATION, PathNetwork.GROUP, id);
-            for (var it = positions.iterator(); it.hasNext(); ) {
+            for (var it = positions.iterator(); it.hasNext();) {
                 graph.node(it.nextLong()).ifPresent(nodes::add);
             }
         }
@@ -168,8 +172,7 @@ public final class GroupApi {
         return ensureHierarchy(level, pathFromRoot, null);
     }
 
-    public static List<Group> ensureHierarchy(
-            ServerLevel level, List<Group.Draft> pathFromRoot, @Nullable ServerPlayer actor) {
+    public static List<Group> ensureHierarchy(ServerLevel level, List<Group.Draft> pathFromRoot, @Nullable ServerPlayer actor) {
         Objects.requireNonNull(pathFromRoot, "pathFromRoot");
         if (pathFromRoot.isEmpty()) return List.of();
         GroupRegistry registry = GroupStore.server(level);
@@ -198,8 +201,7 @@ public final class GroupApi {
         return update(level, groupId, null, edit);
     }
 
-    public static Optional<Group> update(
-            ServerLevel level, UUID groupId, @Nullable ServerPlayer actor, Consumer<Group.Draft> edit) {
+    public static Optional<Group> update(ServerLevel level, UUID groupId, @Nullable ServerPlayer actor, Consumer<Group.Draft> edit) {
         return GroupStore.server(level).get(groupId)
                 .map(existing -> mutate(level, actor, existing, existing.with(edit), GroupEvents.Action.UPDATED));
     }
@@ -208,8 +210,7 @@ public final class GroupApi {
         return reparent(level, groupId, newParentId, null);
     }
 
-    public static Optional<Group> reparent(
-            ServerLevel level, UUID groupId, @Nullable UUID newParentId, @Nullable ServerPlayer actor) {
+    public static Optional<Group> reparent(ServerLevel level, UUID groupId, @Nullable UUID newParentId, @Nullable ServerPlayer actor) {
         GroupRegistry registry = GroupStore.server(level);
         Group existing = registry.get(groupId).orElse(null);
         if (existing == null || Objects.equals(existing.parentId(), newParentId)) return Optional.ofNullable(existing);
@@ -250,8 +251,7 @@ public final class GroupApi {
                 new DestinationMetadata(meta.signPos(), meta.privateOwner(), meta.settings().withGroup(nextGroup)));
     }
 
-    private static Group mutate(ServerLevel level, @Nullable ServerPlayer actor,
-                                @Nullable Group previous, Group next, GroupEvents.Action action) {
+    private static Group mutate(ServerLevel level, @Nullable ServerPlayer actor, @Nullable Group previous, Group next, GroupEvents.Action action) {
         List<Group> changed = new ArrayList<>();
         List<GroupEvents.Change> events = new ArrayList<>();
         installMutation(GroupStore.server(level), level, actor, previous, next, action, changed, events);
@@ -259,10 +259,7 @@ public final class GroupApi {
         return changed.isEmpty() ? previous : next;
     }
 
-    private static void installMutation(GroupRegistry registry, ServerLevel level, @Nullable ServerPlayer actor,
-                                        @Nullable Group previous, Group next,
-                                        @Nullable GroupEvents.Action action,
-                                        List<Group> changed, List<GroupEvents.Change> events) {
+    private static void installMutation(GroupRegistry registry, ServerLevel level, @Nullable ServerPlayer actor, @Nullable Group previous, Group next, @Nullable GroupEvents.Action action, List<Group> changed, List<GroupEvents.Change> events) {
         if (next.equals(previous)) return;
         registry.put(next);
         changed.add(next);

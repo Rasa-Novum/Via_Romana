@@ -1,20 +1,24 @@
 package net.rasanovum.viaromana.travel.cost;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.rasanovum.viaromana.ViaRomanaConfig;
+import net.rasanovum.viaromana.api.travel.RouteApi.RoutePlan;
 import net.rasanovum.viaromana.api.travel.TravelApi.TravelContext;
 
 public record TravelCost(int levels) {
     public static TravelCost quote(TravelContext context) {
-        int rate = ViaRomanaConfig.travel_cost;
-        if (!chargesPlayer(context.player()) || (context.executor() != null && context.executor().physicalTravel())) {
-            return new TravelCost(0);
-        }
-        int levels = (int) Math.ceil(context.route().distance() * rate / 100.0D);
+        if (context.executor() != null && context.executor().physicalTravel()) return new TravelCost(0);
+        return quote(context.player(), context.route());
+    }
+
+    public static TravelCost quote(Player player, RoutePlan route) {
+        if (!chargesPlayer(player)) return new TravelCost(0);
+        int levels = (int) Math.ceil(route.distance() * ViaRomanaConfig.travel_cost / 100.0D);
         return new TravelCost(Math.max(ViaRomanaConfig.distance_cost_minimum_levels, levels));
     }
 
-    static boolean chargesPlayer(ServerPlayer player) {
+    static boolean chargesPlayer(Player player) {
         return ViaRomanaConfig.travel_cost > 0 && !player.isCreative() && !player.isSpectator();
     }
 

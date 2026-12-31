@@ -26,8 +26,7 @@ public final class RecordType<T> {
     private final List<Index<T, ?>> indexes;
 
     @SafeVarargs
-    public RecordType(
-            String id, Codec<T> codec, boolean persistent, boolean synced, boolean palette, Index<T, ?>... indexes) {
+    public RecordType(String id, Codec<T> codec, boolean persistent, boolean synced, boolean palette, Index<T, ?>... indexes) {
         this.id = Objects.requireNonNull(id);
         if (!id.contains(":")) throw new IllegalArgumentException("Record ID must be namespaced: " + id);
         this.codec = Objects.requireNonNull(codec);

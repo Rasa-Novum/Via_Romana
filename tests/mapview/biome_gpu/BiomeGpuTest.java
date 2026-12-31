@@ -56,30 +56,30 @@ public final class BiomeGpuTest {
     }
 
     private static DensityFunction[] climateRoots(Climate.Sampler sampler) {
-        return new DensityFunction[] {
-            sampler.temperature(),
-            sampler.humidity(),
-            sampler.continentalness(),
-            sampler.erosion(),
-            sampler.depth(),
-            sampler.weirdness()
+        return new DensityFunction[]{
+                sampler.temperature(),
+                sampler.humidity(),
+                sampler.continentalness(),
+                sampler.erosion(),
+                sampler.depth(),
+                sampler.weirdness()
         };
     }
 
     private static int[] values(Climate.TargetPoint p) {
-        return new int[] {
-            (int) p.temperature(),
-            (int) p.humidity(),
-            (int) p.continentalness(),
-            (int) p.erosion(),
-            (int) p.depth(),
-            (int) p.weirdness()
+        return new int[]{
+                (int) p.temperature(),
+                (int) p.humidity(),
+                (int) p.continentalness(),
+                (int) p.erosion(),
+                (int) p.depth(),
+                (int) p.weirdness()
         };
     }
 
     private static long distance(Climate.ParameterPoint p, int[] q) {
         Climate.Parameter[] parameters = {
-            p.temperature(), p.humidity(), p.continentalness(), p.erosion(), p.depth(), p.weirdness()
+                p.temperature(), p.humidity(), p.continentalness(), p.erosion(), p.depth(), p.weirdness()
         };
         long total = p.offset() * p.offset();
         for (int i = 0; i < 6; i++) {
@@ -89,8 +89,7 @@ public final class BiomeGpuTest {
         return total;
     }
 
-    private static boolean tied(
-            Climate.ParameterList<ResourceKey<Biome>> list, Tree tree, int[] climate, int expected, int actual) {
+    private static boolean tied(Climate.ParameterList<ResourceKey<Biome>> list, Tree tree, int[] climate, int expected, int actual) {
         long a = Long.MAX_VALUE;
         long b = Long.MAX_VALUE;
         for (var pair : list.values()) {
@@ -103,13 +102,16 @@ public final class BiomeGpuTest {
 
     private static void legacyShader(String name, String body, BiomeShaderSource.Stage stage) throws Exception {
         var files = BiomeShaderSource.legacyFiles(name, body, stage);
-        var pack = (PackResources)Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{PackResources.class},
+        var pack = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{ PackResources.class },
                 (proxy, method, args) -> method.getReturnType() == String.class ? "biome-regression" : null);
         try (var shader = new ShaderInstance(id -> {
             String source = files.get(id.getPath());
-            return source == null ? Optional.empty() : Optional.of(new Resource(pack, () -> new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8))));
+            return source == null
+                    ? Optional.empty()
+                    : Optional.of(new Resource(pack, () -> new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8))));
         }, name, DefaultVertexFormat.POSITION_TEX)) {
-            if (shader.getUniform("Grid") == null || shader.getUniform("DepthParams") == null)throw new AssertionError("Legacy shader uniforms missing");
+            if (shader.getUniform("Grid") == null || shader.getUniform("DepthParams") == null)
+                throw new AssertionError("Legacy shader uniforms missing");
         }
     }
 
@@ -169,18 +171,7 @@ public final class BiomeGpuTest {
         glDeleteFramebuffers(fbo);
     }
 
-    private static void productionRegression(
-            HolderLookup.Provider registries,
-            String label,
-            ResourceKey<NoiseGeneratorSettings> settings,
-            Climate.ParameterList<ResourceKey<Biome>> list,
-            long seed,
-            int sampleY,
-            boolean submergedWater,
-            int[] steps,
-            UnaryOperator<Climate.Sampler> transform,
-            boolean custom)
-            throws Exception {
+    private static void productionRegression(HolderLookup.Provider registries, String label, ResourceKey<NoiseGeneratorSettings> settings, Climate.ParameterList<ResourceKey<Biome>> list, long seed, int sampleY, boolean submergedWater, int[] steps, UnaryOperator<Climate.Sampler> transform, boolean custom) throws Exception {
         int qy = (sampleY - 2) >> 2;
         var state = RandomState.create(
                 registries
@@ -194,13 +185,12 @@ public final class BiomeGpuTest {
         boolean aligned = label.equals("Aligned 512");
         int x = custom || aligned ? -512 : 29_998_976;
         int z = custom || aligned ? 512 : -29_999_104;
-        ResourceKey<Biome> customKey =
-                ResourceKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("fixture", "custom_biome"));
+        ResourceKey<Biome> customKey = ResourceKey.create(Registries.BIOME,
+                ResourceLocation.fromNamespaceAndPath("fixture", "custom_biome"));
         if (custom) {
             var replaced = list.findValue(sampler.sample((x + 128) >> 2, sampleY >> 2, (z + 128) >> 2));
             list = new Climate.ParameterList<>(list.values().stream()
-                    .map(pair ->
-                            Pair.of(pair.getFirst(), pair.getSecond().equals(replaced) ? customKey : pair.getSecond()))
+                    .map(pair -> Pair.of(pair.getFirst(), pair.getSecond().equals(replaced) ? customKey : pair.getSecond()))
                     .toList());
         }
         Tree tree = new Tree(list);
@@ -232,8 +222,7 @@ public final class BiomeGpuTest {
         double sea = sampler.depth().compute(new DensityFunction.SinglePointContext(0, 63, 0));
         if (submergedWater)
             for (int layer = 0; layer < 2; layer++)
-                shifts[layer] = (float)
-                        (sea - sampler.depth().compute(new DensityFunction.SinglePointContext(0, (qy + layer) * 4, 0)));
+                shifts[layer] = (float) (sea - sampler.depth().compute(new DensityFunction.SinglePointContext(0, (qy + layer) * 4, 0)));
         int count = 0;
         int ties = 0;
         int water = 0;
@@ -243,14 +232,13 @@ public final class BiomeGpuTest {
             int outputEdge = edge * step;
             int qx = (x - 2) >> 2;
             int qz = (z - 2) >> 2;
-            int quartEdge =
-                    Math.max(((x + outputEdge - 1 - 2) >> 2) - qx, ((z + outputEdge - 1 - 2) >> 2) - qz) + 2;
+            int quartEdge = Math.max(((x + outputEdge - 1 - 2) >> 2) - qx, ((z + outputEdge - 1 - 2) >> 2) - qz) + 2;
             int coarseX = x >> 3;
             int coarseZ = z >> 3;
             int lower = ProceduralGpuSpike.texture(quartEdge, quartEdge, null);
             int upper = ProceduralGpuSpike.texture(quartEdge, quartEdge, null);
             int output = ProceduralGpuSpike.texture(outputEdge, outputEdge, null);
-            int[] sources = {noise, parameters, palette};
+            int[] sources = { noise, parameters, palette };
             Runnable draw = () -> {
                 productionPass(
                         climate,
@@ -298,7 +286,7 @@ public final class BiomeGpuTest {
                         resolve,
                         output,
                         outputEdge,
-                        new int[] {lower, upper},
+                        new int[]{ lower, upper },
                         x,
                         1,
                         z,
@@ -347,15 +335,16 @@ public final class BiomeGpuTest {
                 }
             System.out.printf(
                     "%s packed RGBA8 exact biome step %d: %d pixels, %.3f ms GPU%n", label, step, outputEdge * outputEdge, timing);
-            glDeleteTextures(new int[] {lower, upper, output});
+            glDeleteTextures(new int[]{ lower, upper, output });
         }
         if (aligned) {
             var model = new net.rasanovum.cartography.map.biome.BiomeModel(graph,
                     compiler.noiseWords.stream().mapToInt(Integer::intValue).toArray(),
-                    tree.words.stream().mapToInt(Integer::intValue).toArray(), sampleY, zoom, shifts[0], shifts[1], submergedWater, null, 63);
+                    tree.words.stream().mapToInt(Integer::intValue).toArray(), sampleY, zoom, shifts[0], shifts[1], submergedWater, null,
+                    63);
             packedRasterRegression(model, tree, climate, resolve, noise, parameters, x, z, sampler, list);
         }
-        glDeleteTextures(new int[] {noise, parameters, palette});
+        glDeleteTextures(new int[]{ noise, parameters, palette });
         glDeleteProgram(climate);
         glDeleteProgram(resolve);
         if (custom && customSeen == 0) throw new AssertionError("Custom biome never selected");
@@ -364,10 +353,7 @@ public final class BiomeGpuTest {
                 label, count, ties, water);
     }
 
-    private static void packedRasterRegression(net.rasanovum.cartography.map.biome.BiomeModel model,
-                                               Tree tree, int climate, int resolve, int noise, int parameters, int worldX, int worldZ,
-                                               Climate.Sampler sampler, Climate.ParameterList<ResourceKey<Biome>> biomeList)
-            throws Exception {
+    private static void packedRasterRegression(net.rasanovum.cartography.map.biome.BiomeModel model, Tree tree, int climate, int resolve, int noise, int parameters, int worldX, int worldZ, Climate.Sampler sampler, Climate.ParameterList<ResourceKey<Biome>> biomeList) throws Exception {
         // Actual vanilla climate graph, synthetic per-biome material swatches for a controlled color/codec fixture.
         var profiles = new net.rasanovum.cartography.map.BiomePalette();
         for (var entry : tree.ids.entrySet()) {
@@ -376,11 +362,12 @@ public final class BiomeGpuTest {
             boolean water = key.contains("ocean") || key.contains("river");
             int ground = water ? 48 : 4 * (4 + id % 30) + 1;
             byte[] swatch = new byte[1024];
-            for (int z = 0; z < 32; z++) for (int x = 0; x < 32; x++)
-                swatch[z * 32 + x] = (byte)(((x / 4 + z / 4) % 5 == 0 && !water) ? 84 : ground);
+            for (int z = 0; z < 32; z++)
+                for (int x = 0; x < 32; x++)
+                    swatch[z * 32 + x] = (byte) (((x / 4 + z / 4) % 5 == 0 && !water) ? 84 : ground);
             int assigned = profiles.put(new net.rasanovum.cartography.map.BiomePalette.Entry(entry.getKey().location(),
-                    (byte)ground, water, water ? new byte[0] : swatch));
-            if (assigned != id)throw new AssertionError("Profile ID mismatch");
+                    (byte) ground, water, water ? new byte[0] : swatch));
+            if (assigned != id) throw new AssertionError("Profile ID mismatch");
         }
         var producer = new net.rasanovum.cartography.map.BiomeRaster(profiles);
         var material = producer.gpuInput(worldX, worldZ, 512).palette();
@@ -395,17 +382,17 @@ public final class BiomeGpuTest {
         }
         var colors = new java.util.HashSet<Byte>();
         for (byte value : full) colors.add(value);
-        if (colors.size() < 3 || colors.contains((byte)0))throw new AssertionError("Packed region missing material detail " + colors);
+        if (colors.size() < 3 || colors.contains((byte) 0)) throw new AssertionError("Packed region missing material detail " + colors);
         long[] compression = new long[12];
         int encodedSize = 0;
         byte[] raw = new byte[128 + full.length];
-        Arrays.fill(raw, 0, 128, (byte)255);
+        Arrays.fill(raw, 0, 128, (byte) 255);
         int offset = 128;
-        for (int cz = 0; cz < 32; cz++) for (int cx = 0; cx < 32; cx++) for (int row = 0; row < 16; row++){
+        for (int cz = 0; cz < 32; cz++) for (int cx = 0; cx < 32; cx++) for (int row = 0; row < 16; row++) {
             System.arraycopy(full, (cz * 16 + row) * 512 + cx * 16, raw, offset, 16);
             offset += 16;
         }
-        for (int i = 0; i < compression.length; i++){
+        for (int i = 0; i < compression.length; i++) {
             long t = System.nanoTime();
             byte[] encoded = net.rasanovum.cartography.map.terrain.TerrainSectionCodec.encode(1, raw);
             compression[i] = System.nanoTime() - t;
@@ -415,35 +402,35 @@ public final class BiomeGpuTest {
         }
         Arrays.sort(times);
         Arrays.sort(compression);
-        System.out.printf("Server 512x512 packed raster: %d colors, %.3f ms GPU + readback + CPU material (wall), %.3f ms canonical compression, %d/%d bytes, crop and codec parity passed%n",
+        System.out.printf(
+                "Server 512x512 packed raster: %d colors, %.3f ms GPU + readback + CPU material (wall), %.3f ms canonical compression, %d/%d bytes, crop and codec parity passed%n",
                 colors.size(), times[times.length / 2] / 1e6, compression[compression.length / 2] / 1e6, encodedSize, raw.length);
         int sampleY = model.sampleY() >> 2;
-        var cpuSampler = (net.rasanovum.cartography.map.BiomeRaster.Sampler)(bx, bz) -> {
+        var cpuSampler = (net.rasanovum.cartography.map.BiomeRaster.Sampler) (bx, bz) -> {
             var target = sampler.sample(bx >> 2, sampleY, bz >> 2);
             int id = tree.ids.get(biomeList.findValue(target));
             if (model.water() && !profiles.entry(id).aquatic()
-                    && sampler.depth().compute(new DensityFunction.SinglePointContext(bx, model.seaLevel(), bz))
-                    < BiomeRaster.SUBMERGED_DEPTH_THRESHOLD) {
+                    && sampler.depth().compute(
+                            new DensityFunction.SinglePointContext(bx, model.seaLevel(), bz)) < BiomeRaster.SUBMERGED_DEPTH_THRESHOLD) {
                 id |= 32768;
             }
             return id;
         };
         long[] cpuTimes = new long[7];
-        for (int i = -3; i < cpuTimes.length; i++){
+        for (int i = -3; i < cpuTimes.length; i++) {
             long t = System.nanoTime();
             byte[] packed = net.rasanovum.cartography.map.RasterCpuFixture.render(producer, worldX, worldZ, 512, cpuSampler);
-            if (packed.length != full.length)throw new AssertionError("CPU raster extent");
-            if (i >= 0)cpuTimes[i] = System.nanoTime() - t;
+            if (packed.length != full.length) throw new AssertionError("CPU raster extent");
+            if (i >= 0) cpuTimes[i] = System.nanoTime() - t;
         }
         Arrays.sort(cpuTimes);
-        System.out.printf("Same 512x512 CPU fallback (8 workers, actual climate/8x8 plus full material raster): %.3f ms, before compression%n", cpuTimes[cpuTimes.length / 2] / 1e6);
+        System.out.printf(
+                "Same 512x512 CPU fallback (8 workers, actual climate/8x8 plus full material raster): %.3f ms, before compression%n",
+                cpuTimes[cpuTimes.length / 2] / 1e6);
         glDeleteTextures(palette);
     }
 
-    private static byte[] produceRaster(net.rasanovum.cartography.map.biome.BiomeModel model,
-                                       net.rasanovum.cartography.map.BiomeRaster producer,
-                                       int climate, int resolve, int noise, int parameters,
-                                       int palette, int x, int z, int edge, long[] times) {
+    private static byte[] produceRaster(net.rasanovum.cartography.map.biome.BiomeModel model, net.rasanovum.cartography.map.BiomeRaster producer, int climate, int resolve, int noise, int parameters, int palette, int x, int z, int edge, long[] times) {
         var input = producer.gpuInput(x, z, edge);
         var plan = BiomeShaderSource.plan(model, input.sampleX(), input.sampleZ(), input.sampleEdge());
         int lower = ProceduralGpuSpike.texture(plan.quartEdge(), plan.quartEdge(), null);
@@ -452,9 +439,9 @@ public final class BiomeGpuTest {
         byte[] packed = null;
         for (int i = -3; i < times.length; i++) {
             long start = System.nanoTime();
-            productionPass(climate, lower, plan.quartEdge(), new int[]{noise, parameters, palette}, plan.low());
-            productionPass(climate, upper, plan.quartEdge(), new int[]{noise, parameters, palette}, plan.high());
-            productionPass(resolve, exact, plan.nativeEdge(), new int[]{lower, upper}, plan.block());
+            productionPass(climate, lower, plan.quartEdge(), new int[]{ noise, parameters, palette }, plan.low());
+            productionPass(climate, upper, plan.quartEdge(), new int[]{ noise, parameters, palette }, plan.high());
+            productionPass(resolve, exact, plan.nativeEdge(), new int[]{ lower, upper }, plan.block());
             int fb = ProceduralGpuSpike.framebuffer(exact, plan.nativeEdge(), plan.nativeEdge());
             byte[] rgba = ProceduralGpuSpike.read(plan.nativeEdge(), plan.nativeEdge());
             glDeleteFramebuffers(fb);
@@ -466,7 +453,7 @@ public final class BiomeGpuTest {
             packed = net.rasanovum.cartography.map.BiomeRaster.renderExact(input, samples);
             if (i >= 0) times[i] = System.nanoTime() - start;
         }
-        glDeleteTextures(new int[]{lower, upper, exact});
+        glDeleteTextures(new int[]{ lower, upper, exact });
         return packed;
     }
 
@@ -476,11 +463,11 @@ public final class BiomeGpuTest {
         int count = edge * edge;
         byte[] captured = new byte[count * 4];
         var random = new java.util.Random(73);
-        for (int i = 0; i < count; i++){
-            captured[i * 4] = (byte)(1 + random.nextInt(62)); // resolved MapColor family
-            captured[i * 4 + 1] = (byte)(i % 8 == 0 ? 255 : i % 3 == 0 ? 1 + random.nextInt(12) : 0); // wall/water depth
-            captured[i * 4 + 2] = (byte)(1 + random.nextInt(5)); // relief band + slope, biased by 1
-            captured[i * 4 + 3] = (byte)random.nextInt(16);
+        for (int i = 0; i < count; i++) {
+            captured[i * 4] = (byte) (1 + random.nextInt(62)); // resolved MapColor family
+            captured[i * 4 + 1] = (byte) (i % 8 == 0 ? 255 : i % 3 == 0 ? 1 + random.nextInt(12) : 0); // wall/water depth
+            captured[i * 4 + 2] = (byte) (1 + random.nextInt(5)); // relief band + slope, biased by 1
+            captured[i * 4 + 3] = (byte) random.nextInt(16);
         }
         String fragment = """
                 #version 150
@@ -506,7 +493,7 @@ public final class BiomeGpuTest {
         glAttachShader(program, v);
         glAttachShader(program, f);
         glLinkProgram(program);
-        if (glGetProgrami(program, GL_LINK_STATUS) == 0)throw new AssertionError(glGetProgramInfoLog(program));
+        if (glGetProgrami(program, GL_LINK_STATUS) == 0) throw new AssertionError(glGetProgramInfoLog(program));
         glDeleteShader(v);
         glDeleteShader(f);
         int texture = ProceduralGpuSpike.texture(edge, edge, null);
@@ -518,23 +505,23 @@ public final class BiomeGpuTest {
         long[] gpuTimes = new long[15];
         var transfer = org.lwjgl.system.MemoryUtil.memAlloc(captured.length);
         try {
-            for (int iteration = -5; iteration < cpuTimes.length; iteration++){
+            for (int iteration = -5; iteration < cpuTimes.length; iteration++) {
                 long t = System.nanoTime();
-                for (int i = 0; i < count; i++){
+                for (int i = 0; i < count; i++) {
                     int at = i * 4;
                     int depth = captured[at + 1] & 255;
                     int shade;
-                    if (depth == 255)shade = 3;
-                    else if (depth > 0){
+                    if (depth == 255) shade = 3;
+                    else if (depth > 0) {
                         double water = Math.min(depth / 8.0, 1) + (((i % edge) + (i / edge)) & 1) * 0.15;
                         shade = water < 0.3 ? 2 : water > 0.7 ? 0 : 1;
                     } else shade = Math.max(1, Math.min(3, (captured[at + 2] & 255) - 1)) - 1;
-                    cpu[i] = (byte)(((captured[at] & 255) << 2) | shade);
+                    cpu[i] = (byte) (((captured[at] & 255) << 2) | shade);
                     int light = captured[at + 3] & 15;
-                    if ((i & 1) == 0)cpu[count + i / 2] = (byte)light;
-                    else cpu[count + i / 2] |= (byte)(light << 4);
+                    if ((i & 1) == 0) cpu[count + i / 2] = (byte) light;
+                    else cpu[count + i / 2] |= (byte) (light << 4);
                 }
-                if (iteration >= 0)cpuTimes[iteration] = System.nanoTime() - t;
+                if (iteration >= 0) cpuTimes[iteration] = System.nanoTime() - t;
                 t = System.nanoTime();
                 transfer.clear();
                 transfer.put(captured).flip();
@@ -544,23 +531,24 @@ public final class BiomeGpuTest {
                 ProceduralGpuSpike.bind(program, 0, "Capture", texture);
                 glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
                 byte[] rgba = ProceduralGpuSpike.read(edge, edge);
-                for (int i = 0; i < count; i++){
+                for (int i = 0; i < count; i++) {
                     gpu[i] = rgba[i * 4];
-                    if ((i & 1) == 0)gpu[count + i / 2] = rgba[i * 4 + 1];
-                    else gpu[count + i / 2] |= (byte)((rgba[i * 4 + 1] & 15) << 4);
+                    if ((i & 1) == 0) gpu[count + i / 2] = rgba[i * 4 + 1];
+                    else gpu[count + i / 2] |= (byte) ((rgba[i * 4 + 1] & 15) << 4);
                 }
-                if (iteration >= 0)gpuTimes[iteration] = System.nanoTime() - t;
-                if (!Arrays.equals(cpu, gpu))throw new AssertionError("world packing parity");
+                if (iteration >= 0) gpuTimes[iteration] = System.nanoTime() - t;
+                if (!Arrays.equals(cpu, gpu)) throw new AssertionError("world packing parity");
             }
         } finally {
             org.lwjgl.system.MemoryUtil.memFree(transfer);
             glDeleteFramebuffers(framebuffer);
-            glDeleteTextures(new int[]{texture, out});
+            glDeleteTextures(new int[]{ texture, out });
             glDeleteProgram(program);
         }
         Arrays.sort(cpuTimes);
         Arrays.sort(gpuTimes);
-        System.out.printf("world resolved-column shading + packed light (512x512 synthetic): CPU %.3f ms, GPU upload/draw/readback %.3f ms; excludes actual world extraction%n",
+        System.out.printf(
+                "world resolved-column shading + packed light (512x512 synthetic): CPU %.3f ms, GPU upload/draw/readback %.3f ms; excludes actual world extraction%n",
                 cpuTimes[7] / 1e6, gpuTimes[7] / 1e6);
     }
 
@@ -575,11 +563,13 @@ public final class BiomeGpuTest {
 
         var shifted = DensityFunctions.shiftedNoise2d(DensityFunctions.constant(.375), DensityFunctions.constant(-.25),
                 1.1, noises.getOrThrow(Noises.SHIFT)).mapAll(new DensityFunction.Visitor() {
-            @Override public DensityFunction apply(DensityFunction function) { return function; }
-            @Override public DensityFunction.NoiseHolder visitNoise(DensityFunction.NoiseHolder holder) {
-                return new DensityFunction.NoiseHolder(holder.noiseData(), state.getOrCreateNoise(Noises.SHIFT));
-            }
-        });
+                    @Override
+                    public DensityFunction apply(DensityFunction function) { return function; }
+                    @Override
+                    public DensityFunction.NoiseHolder visitNoise(DensityFunction.NoiseHolder holder) {
+                        return new DensityFunction.NoiseHolder(holder.noiseData(), state.getOrCreateNoise(Noises.SHIFT));
+                    }
+                });
         var depth = DensityFunctions.add(shifted, DensityFunctions.yClampedGradient(63, 320, 0, .4)).clamp(-64, .8);
         var zero = DensityFunctions.constant(0);
         var sampler = new Climate.Sampler(zero, zero, zero, zero, depth, zero, List.of());
@@ -624,21 +614,22 @@ public final class BiomeGpuTest {
         int wet = 0;
         int dry = 0;
         int aquatic = 0;
-        for (int x : new int[] {-29_999_904, -160, 29_999_840}) {
+        for (int x : new int[]{ -29_999_904, -160, 29_999_840 }) {
             int z = -x;
             var plan = BiomeShaderSource.plan(model, x >> 3, z >> 3, 8);
             int edge = plan.nativeEdge();
             int lower = ProceduralGpuSpike.texture(plan.quartEdge(), plan.quartEdge(), null);
             int upper = ProceduralGpuSpike.texture(plan.quartEdge(), plan.quartEdge(), null);
             int exact = ProceduralGpuSpike.texture(edge, edge, null);
-            int[] climateTextures = {noise, treeTexture, palette};
-            int[] resolveTextures = {lower, upper, noise, palette};
+            int[] climateTextures = { noise, treeTexture, palette };
+            int[] resolveTextures = { lower, upper, noise, palette };
             productionPass(climate, lower, plan.quartEdge(), climateTextures, plan.low());
             productionPass(climate, upper, plan.quartEdge(), climateTextures, plan.high());
             byte[] ids = readPass(resolve, exact, edge, resolveTextures, plan.block());
             productionPass(modernClimate, lower, plan.quartEdge(), climateTextures, plan.low());
             productionPass(modernClimate, upper, plan.quartEdge(), climateTextures, plan.high());
-            assert Arrays.equals(ids, readPass(modernResolve, exact, edge, resolveTextures, plan.block())) : "Legacy and modern block depth disagree";
+            assert Arrays.equals(ids, readPass(modernResolve, exact, edge, resolveTextures, plan.block()))
+                    : "Legacy and modern block depth disagree";
             byte[] densities = readPass(probe, exact, edge, resolveTextures, plan.block());
             for (int dz = 0; dz < edge; dz++) {
                 for (int dx = 0; dx < edge; dx++) {
@@ -658,10 +649,10 @@ public final class BiomeGpuTest {
                     else dry++;
                 }
             }
-            glDeleteTextures(new int[] {lower, upper, exact});
+            glDeleteTextures(new int[]{ lower, upper, exact });
         }
         assert wet > 0 && dry > 0 && aquatic > 0 : "Missing water classification cases";
-        glDeleteTextures(new int[] {noise, treeTexture, palette});
+        glDeleteTextures(new int[]{ noise, treeTexture, palette });
         glDeleteProgram(climate);
         glDeleteProgram(resolve);
         glDeleteProgram(modernClimate);
@@ -714,11 +705,11 @@ public final class BiomeGpuTest {
                     123456789L,
                     320,
                     true,
-                    new int[] {1, 2, 4},
+                    new int[]{ 1, 2, 4 },
                     UnaryOperator.identity(),
                     false);
             productionRegression(registries, "Aligned 512", NoiseGeneratorSettings.OVERWORLD, overworld, 123456789L, 320, true,
-                    new int[]{1}, UnaryOperator.identity(), false);
+                    new int[]{ 1 }, UnaryOperator.identity(), false);
             productionRegression(
                     registries,
                     "Large Biomes",
@@ -727,7 +718,7 @@ public final class BiomeGpuTest {
                     -9876543210L,
                     80,
                     true,
-                    new int[] {1},
+                    new int[]{ 1 },
                     UnaryOperator.identity(),
                     false);
             productionRegression(
@@ -738,7 +729,7 @@ public final class BiomeGpuTest {
                     42L,
                     64,
                     false,
-                    new int[] {1},
+                    new int[]{ 1 },
                     UnaryOperator.identity(),
                     false);
             productionRegression(
@@ -749,7 +740,7 @@ public final class BiomeGpuTest {
                     123456789L,
                     91,
                     true,
-                    new int[] {1},
+                    new int[]{ 1 },
                     old -> new Climate.Sampler(
                             DensityFunctions.add(old.temperature(), DensityFunctions.constant(.125)),
                             old.humidity(),
@@ -769,7 +760,8 @@ public final class BiomeGpuTest {
             var a = new ClimateCompiler();
             var b = new ClimateCompiler();
             if (!a.emit(climateRoots(first.sampler())).equals(b.emit(climateRoots(second.sampler())))
-                    || a.noiseWords.equals(b.noiseWords)) throw new AssertionError("Seed-independent graph");
+                    || a.noiseWords.equals(b.noiseWords))
+                throw new AssertionError("Seed-independent graph");
             try {
                 new ClimateCompiler().density(first.router().finalDensity());
                 throw new AssertionError("Unsupported graph accepted");

@@ -4,8 +4,8 @@
 
 ## Requests and routes
 
-- `TravelService.handleDestinationRequest(player, sourceSignPos, autoWalkRequested)` lists eligible destinations or applies a [selection policy](../destinations/discovery.md#selection-policies).
-- `TravelService.requestTravel(player, sourceSignPos, targetPos, autoWalkRequested)` checks the request again and returns `TravelStartResult`. Pass the target node position. A null source sign requires remote map access.
+- `TravelService.handleDestinationRequest(player, sourceSignPos, autoWalkRequested)` handles server-side discovery and applies a [selection policy](../destinations/discovery.md#selection-policies).
+- `TravelService.requestTravel(player, sourceSignPos, targetPos, autoWalkRequested)` validates a selection from either picker path and returns `TravelStartResult`. Pass the target node position. A null source sign requires remote map access.
 
 [TravelApi.TravelContext](../../../src/main/java/net/rasanovum/viaromana/api/travel/TravelApi.java) exposes the player, level, graph, nullable source sign position, source and target nodes, network, route and executor. `executor()` is null during selection and available to rules.
 

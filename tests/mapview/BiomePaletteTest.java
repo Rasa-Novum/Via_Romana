@@ -19,30 +19,31 @@ import net.rasanovum.cartography.map.storage.MapRegion;
 import net.rasanovum.cartography.map.storage.TerrainServerStore;
 
 public final class BiomePaletteTest {
-    private static final BiomePalette.Entry WATER =
-            new BiomePalette.Entry(ResourceLocation.tryParse("fixture:red_water"), (byte) 18, true);
-    private static final BiomePalette.Entry LAND =
-            new BiomePalette.Entry(ResourceLocation.tryParse("fixture:blue_land"), (byte) 48, false, swatch());
+    private static final BiomePalette.Entry WATER = new BiomePalette.Entry(ResourceLocation.tryParse("fixture:red_water"), (byte) 18, true);
+    private static final BiomePalette.Entry LAND = new BiomePalette.Entry(ResourceLocation.tryParse("fixture:blue_land"), (byte) 48, false,
+            swatch());
 
     public static void main(String[] args) throws Exception {
         sourceCodec();
         swatchCodec();
         palettePersistence();
         producerSampling();
-        System.out.println("BiomePaletteTest passed: bounded codecs, stable biome IDs, packed raster producer and submerged coast sampling");
+        System.out
+                .println("BiomePaletteTest passed: bounded codecs, stable biome IDs, packed raster producer and submerged coast sampling");
     }
 
     private static void sourceCodec() throws Exception {
         byte[] pixels = new byte[TerrainSampleCodec.MAX_SOURCE_BYTES];
         new java.util.Random(42).nextBytes(pixels);
         byte[] compressed = compress(pixels);
-        assert Arrays.equals(pixels,TerrainSectionCodec.inflate(compressed, 0, TerrainSampleCodec.MAX_SOURCE_BYTES));
-        for (byte[] invalid : List.of(Arrays.copyOf(compressed,compressed.length-1),
-                Arrays.copyOf(compressed,compressed.length+1),new byte[TerrainSampleCodec.MAX_SOURCE_BYTES+1025])) {
+        assert Arrays.equals(pixels, TerrainSectionCodec.inflate(compressed, 0, TerrainSampleCodec.MAX_SOURCE_BYTES));
+        for (byte[] invalid : List.of(Arrays.copyOf(compressed, compressed.length - 1),
+                Arrays.copyOf(compressed, compressed.length + 1), new byte[TerrainSampleCodec.MAX_SOURCE_BYTES + 1025])) {
             try {
                 TerrainSectionCodec.inflate(invalid, 0, TerrainSampleCodec.MAX_SOURCE_BYTES);
                 throw new AssertionError("Malformed compressed raster accepted");
-            } catch (IOException expected) {}
+            } catch (IOException expected) {
+            }
         }
     }
 
@@ -63,7 +64,7 @@ public final class BiomePaletteTest {
         var encoded = new ByteArrayOutputStream();
         entry.write(new DataOutputStream(encoded));
         assert encoded.size() < BiomePalette.SWATCH_PIXELS / 4;
-        rejectSwatch(new byte[] {1, 2, 3});
+        rejectSwatch(new byte[]{ 1, 2, 3 });
         rejectSwatch(new byte[BiomePalette.SWATCH_PIXELS + 17]);
         rejectSwatch(compress(new byte[BiomePalette.SWATCH_PIXELS + 1]));
         rejectSwatch(compress(new byte[BiomePalette.SWATCH_PIXELS - 1]));
@@ -104,10 +105,10 @@ public final class BiomePaletteTest {
         assert reloaded.entry(water).equals(WATER);
         assert reloaded.put(WATER) == water && reloaded.put(LAND) == 2;
         // A reprofile replaces material metadata but never changes the key's stable ID.
-        var replacement = new BiomePalette.Entry(WATER.biome(), (byte)25, false);
+        var replacement = new BiomePalette.Entry(WATER.biome(), (byte) 25, false);
         long metadata = reloaded.revision();
-        assert reloaded.put(replacement)==water && reloaded.revision()!=metadata;
-        assert reloaded.put(replacement)==water && reloaded.entry(water).equals(replacement);
+        assert reloaded.put(replacement) == water && reloaded.revision() != metadata;
+        assert reloaded.put(replacement) == water && reloaded.entry(water).equals(replacement);
         assert reloaded.entry(2).equals(LAND);
         reloaded.save();
         var afterRestart = BiomePalette.load(file);
@@ -136,15 +137,15 @@ public final class BiomePaletteTest {
     }
 
     private static void producerSampling() {
-        BiomePalette palette=new BiomePalette();
-        int land=palette.put(new BiomePalette.Entry(ResourceLocation.tryParse("fixture:land"),(byte)40,false));
-        var producer=new net.rasanovum.cartography.map.BiomeRaster(palette);
-        var dry=producer.prepare(-16,-16,16,(x,z)->land);
-        var wet=producer.prepare(-16,-16,16,(x,z)->land|BiomePalette.SUBMERGED_BIT);
-        byte[] dryPixels=producer.cpuChunk(dry,-1,-1), wetPixels=producer.cpuChunk(wet,-1,-1);
-        assert dryPixels.length==256 && wetPixels.length==256;
-        for(byte pixel:dryPixels) assert (pixel&255)>>2==10;
-        for(byte pixel:wetPixels) assert (pixel&255)==48;
+        BiomePalette palette = new BiomePalette();
+        int land = palette.put(new BiomePalette.Entry(ResourceLocation.tryParse("fixture:land"), (byte) 40, false));
+        var producer = new net.rasanovum.cartography.map.BiomeRaster(palette);
+        var dry = producer.prepare(-16, -16, 16, (x, z) -> land);
+        var wet = producer.prepare(-16, -16, 16, (x, z) -> land | BiomePalette.SUBMERGED_BIT);
+        byte[] dryPixels = producer.cpuChunk(dry, -1, -1), wetPixels = producer.cpuChunk(wet, -1, -1);
+        assert dryPixels.length == 256 && wetPixels.length == 256;
+        for (byte pixel : dryPixels) assert (pixel & 255) >> 2 == 10;
+        for (byte pixel : wetPixels) assert (pixel & 255) == 48;
     }
     private static byte[] compress(byte[] bytes) throws IOException {
         var compressed = new ByteArrayOutputStream();

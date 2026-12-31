@@ -47,8 +47,7 @@ public class LinkHandler {
     }
 
     /** Only chart commits can rely on earlier server-verified sign visits. */
-    public static DestinationEvents.Change prepareLink(ServerLevel level, ServerPlayer player,
-            PathGraph graph, LinkRequest linkData, Set<Long> samples) {
+    public static DestinationEvents.Change prepareLink(ServerLevel level, ServerPlayer player, PathGraph graph, LinkRequest linkData, Set<Long> samples) {
         if (linkData == null || !linkData.settings().linkType().selectable()) return null;
         long position = linkData.nodePos().asLong();
         if (!samples.contains(position) && graph.node(position).isEmpty()) return null;
@@ -59,7 +58,8 @@ public class LinkHandler {
         if (previous == null && !withinLinkRange(linkData.nodePos(), linkData.signPos())) return null;
         if (!canEditDestination(player, graph, position)
                 || (!observed && !ServerRequestValidator.canInteract(player, linkData.signPos()))
-                || (level.hasChunkAt(linkData.signPos()) && !isSignBlock(level, linkData.signPos()))) return null;
+                || (level.hasChunkAt(linkData.signPos()) && !isSignBlock(level, linkData.signPos())))
+            return null;
 
         DestinationSettings settings = resolveGroupSettings(level, player, linkData, previous);
         if (settings == null) return null;
@@ -69,13 +69,11 @@ public class LinkHandler {
         return new DestinationEvents.Change(level, player, position, previous, current);
     }
 
-    private static DestinationSettings resolveGroupSettings(ServerLevel level, ServerPlayer player,
-            LinkRequest linkData, DestinationMetadata previous) {
+    private static DestinationSettings resolveGroupSettings(ServerLevel level, ServerPlayer player, LinkRequest linkData, DestinationMetadata previous) {
         DestinationSettings settings = linkData.settings();
         GroupRegistry registry = GroupStore.server(level);
 
-        GroupApi.Assignment assignment =
-                GroupApi.resolveAssignment(level, player, linkData.signPos(), linkData.nodePos());
+        GroupApi.Assignment assignment = GroupApi.resolveAssignment(level, player, linkData.signPos(), linkData.nodePos());
         if (assignment.mode() == GroupApi.Assignment.Mode.ENFORCE && assignment.groupId() != null) {
             Group enforced = registry.get(assignment.groupId()).orElse(null);
             if (enforced != null) {

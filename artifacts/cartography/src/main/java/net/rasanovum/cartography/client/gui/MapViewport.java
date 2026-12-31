@@ -19,9 +19,7 @@ public record MapViewport(
     public record EdgeCutout(float centerX, float boundaryY, float halfWidth, float cornerRadius) {
         public static final EdgeCutout NONE = new EdgeCutout(0.0f, 0.0f, 0.0f, 0.0f);
 
-        public boolean isActive() {
-            return halfWidth > 0.0f;
-        }
+        public boolean isActive() { return halfWidth > 0.0f; }
 
         public double signedDistance(double screenX, double screenY, boolean bottom) {
             double r = Math.max(0.0, Math.min(cornerRadius, halfWidth));
@@ -36,14 +34,7 @@ public record MapViewport(
         bottomCutout = bottomCutout == null ? EdgeCutout.NONE : bottomCutout;
     }
 
-    public MapViewport(
-            MapCoordinateSystem.MapRenderInfo info,
-            int clipX,
-            int clipY,
-            int clipWidth,
-            int clipHeight,
-            float edgeFadePixels,
-            float opacity) {
+    public MapViewport(MapCoordinateSystem.MapRenderInfo info, int clipX, int clipY, int clipWidth, int clipHeight, float edgeFadePixels, float opacity) {
         this(info, clipX, clipY, clipWidth, clipHeight, edgeFadePixels, opacity, EdgeCutout.NONE, EdgeCutout.NONE);
     }
     static int contentSize(int size, int padding) {
@@ -101,11 +92,13 @@ public record MapViewport(
         return opacity * edgeOpacity(screenX, screenY);
     }
 
+    public static boolean isMarkerVisible(float opacity) { return opacity > 0.05f; }
+
     /** Hit testing respects clipping but ignores grain. */
     public boolean isMarkerVisibleAt(double screenX, double screenY) {
         if (!contains(screenX, screenY)) return false;
         float fade = edgeOpacity(screenX, screenY);
-        return opacity * fade * fade * (3.0f - 2.0f * fade) > 0.05f;
+        return isMarkerVisible(opacity * fade * fade * (3.0f - 2.0f * fade));
     }
 
     public void renderClipped(GuiGraphics graphics, Runnable draw) {

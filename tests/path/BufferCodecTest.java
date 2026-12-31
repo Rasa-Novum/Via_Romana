@@ -1,5 +1,6 @@
 import io.netty.buffer.Unpooled;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -14,12 +15,14 @@ import net.minecraft.world.level.block.entity.BannerPattern;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.rasanovum.viaromana.group.BannerEmblemSupport;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
 import net.rasanovum.viaromana.api.group.GroupEmblem;
 import net.rasanovum.nexus.EditSession;
 import net.rasanovum.nexus.minecraft.BufferCodec;
+import net.rasanovum.nexus.minecraft.NetworkEdits;
 import net.rasanovum.viaromana.charting.ChartingSample;
 import net.rasanovum.viaromana.charting.ChartingService;
 import net.rasanovum.viaromana.client.data.ChartingSession;
@@ -112,14 +115,14 @@ public final class BufferCodecTest {
         require(SAMPLES.decode(encoded).equals(values), "palette list roundtrip changed values/order");
         require(SAMPLES.decode(SAMPLES.encode(List.of())).isEmpty(), "empty palette list failed");
         rejects(() -> SAMPLES.encode(List.of(values.get(0), values.get(0), values.get(0), values.get(0))));
-        rejects(() -> SAMPLES.decode(new byte[] {4, 0, 0, 0, 0, 0})); // Too many samples.
-        rejects(() -> SAMPLES.decode(new byte[] {1, 2, 0, 0})); // Palette larger than sample count.
-        rejects(() -> SAMPLES.decode(new byte[] {1, 0, 0})); // Referenced empty palette.
+        rejects(() -> SAMPLES.decode(new byte[]{ 4, 0, 0, 0, 0, 0 })); // Too many samples.
+        rejects(() -> SAMPLES.decode(new byte[]{ 1, 2, 0, 0 })); // Palette larger than sample count.
+        rejects(() -> SAMPLES.decode(new byte[]{ 1, 0, 0 })); // Referenced empty palette.
         byte[] invalidIndex = encoded.clone();
         invalidIndex[4] = 2;
         rejects(() -> SAMPLES.decode(invalidIndex));
         rejects(() -> SAMPLES.decode(Arrays.copyOf(encoded, encoded.length - 1)));
-        rejects(() -> SAMPLES.decode(new byte[] {-1, -1, -1, -1, 15, 0})); // Negative list count.
+        rejects(() -> SAMPLES.decode(new byte[]{ -1, -1, -1, -1, 15, 0 })); // Negative list count.
     }
 
     private static void chartSamples() {
@@ -215,6 +218,7 @@ public final class BufferCodecTest {
         rejects(() -> DestinationSettings.CODEC.encode(link.settings().withName("x".repeat(65))));
         rejects(() -> DestinationSettings.CODEC.encode(
                 link.settings().withGroup(new DestinationSettings.GroupRef(UUID.randomUUID(), "x".repeat(65)))));
+        walkingBudget(link);
         ChartingSession charting = new ChartingSession();
 
         require(!charting.stageLink(Level.OVERWORLD, link), "confirmed-node link was incorrectly staged without a pending node");
@@ -231,13 +235,36 @@ public final class BufferCodecTest {
         charting.addSample(new ChartingSample(sign, 1F));
         charting.stageLink(Level.OVERWORLD, new LinkRequest(sign, node, link.settings().withName("Overwritten")));
         charting.removeStagedLink(sign);
-        require(charting.getCommitNodes().size() == 1 && charting.getLinks().equals(List.of(link)),
+        require(node.equals(charting.lastNodePos()) && !charting.hasEnoughNodes() && charting.getLinks().equals(List.of(link)),
                 "pending samples or links were mutated");
         edit.acknowledge(requestId, false);
         require(!charting.isPending() && charting.isActive(), "rejected chart cannot be edited again");
         require(charting.removeStagedLink(sign), "temporary unlink was not handled locally");
         require(charting.getLinkForSign(sign).isEmpty(), "temporary unlink left the record staged");
         require(!charting.removeStagedLink(sign), "missing staged link suppressed a server unlink");
+    }
+
+    private static void walkingBudget(LinkRequest link) throws ReflectiveOperationException {
+        var check = ChartingSession.class.getDeclaredMethod("fitsWalkingSample", ResourceKey.class, ChartingSample.class);
+        check.setAccessible(true);
+        var chart = new ChartingSession();
+        var sample = new ChartingSample(link.nodePos(), 1f);
+        for (int i = 1; i <= 1700; i++) {
+            if (i == 1500) require(chart.stageLink(Level.OVERWORLD, link), "link did not fit before the limit");
+            boolean fits = (boolean) check.invoke(chart, Level.OVERWORLD, sample);
+            if (i >= 1600) {
+                var request = new ChartingService.Request(Collections.nCopies(i, sample.commitNode()), List.of(link));
+                require(fits == NetworkEdits.fits(ChartingService.EDIT, Level.OVERWORLD, request), "incorrect chart budget at " + i);
+            }
+            if (!fits) {
+                require(i > 1600, "chart truncated early");
+                chart.removeStagedLink(link.signPos());
+                require((boolean) check.invoke(chart, Level.OVERWORLD, sample), "removing a link did not free space");
+                return;
+            }
+            chart.addSample(sample);
+        }
+        throw new AssertionError("walking chart exceeded edit packet budget");
     }
 
     private static void groupSelection() {

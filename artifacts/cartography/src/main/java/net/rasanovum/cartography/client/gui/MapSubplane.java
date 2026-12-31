@@ -4,8 +4,8 @@ import net.rasanovum.cartography.client.gui.MapCoordinateSystem.MapRenderInfo;
 
 /** Each grid step must span whole pixels in both GUI and render target space. */
 record MapSubplane(double originX, double originY, double worldScale, float pathRadius,
-                   int width, int height, int guiScale, int gridStep,
-                   int pixelsPerStep, int clipWidth, int clipHeight) {
+        int width, int height, int guiScale, int gridStep,
+        int pixelsPerStep, int clipWidth, int clipHeight) {
     private static final int MAX_EDGE = 4096;
     private static final int GUARD = 1;
 

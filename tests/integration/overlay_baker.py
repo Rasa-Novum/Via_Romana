@@ -75,7 +75,7 @@ STUBS = {
         import net.rasanovum.viaromana.client.map.MapNodeInfo;
         public record ExternalMapOverlayData(List<NetworkOverlay> networks,
                 List<UUID> deletedScopeIds, boolean fullClear) {
-            public record NetworkOverlay(UUID id, Map<BlockPos, MapNodeInfo> nodes, String destinations) {}
+            public record NetworkOverlay(UUID id, Map<BlockPos, MapNodeInfo> nodes) {}
         }
     """,
     "net/rasanovum/viaromana/map/PathRasterizer.java": """

@@ -2,7 +2,7 @@
 
 Terrain preparation, streaming and rendering for [all supported targets](../../README.md#development-targets). Requires Rosetta. Via Romana bundles the matching jar.
 
-`net.rasanovum.cartography:cartography-<target>:0.1.0` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishCartographyMavenArtifacts` / `:cartography:<target>:publishToMavenLocal`
+`net.rasanovum.cartography:cartography-<target>:0.1.1` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishCartographyMavenArtifacts` / `:cartography:<target>:publishToMavenLocal`
 
 ## Preparing terrain
 
@@ -19,6 +19,9 @@ The library handles connections, dimension changes, ticks, shader registration a
 
 - Create a `MapSurface` with `MapViewportConfig.fitted()`, `minimap(x, z, zoom)` or `embeddedCover(...)`. Call `setBounds` and render a `new MapScene(area)`. A style supplier can change the appearance without rebuilding terrain. Via Romana maps `display_all_blocks`, `map_refresh_interval` and `map_color_overrides` to `MapSettings` in the `via_romana` namespace.
 - Add layers with `addOverlay`. `render` shares the terrain clip and fade. `renderUnclipped` draws UI above it. Forward screen coordinates to `pan`, `scroll` and `click`. Clicks reach the last overlay first.
+- For animated maps, use `context.renderer().revealedAt(context.progress()).test(pos)` instead of `revealedPositions(progress).contains(pos)`. Only positions in the scene can be revealed.
+- Use `scene.paths().size()` for the segment count and `scene.paths().maxWave()` for the last wave. The list-based constructors derive it from marker waves. Implement `MapScene.Paths` for indexed geometry or a custom maximum.
+- Replace `scene.lines()` with `scene.paths().visit(Float.POSITIVE_INFINITY, (segment, waveA, waveB) -> { ... })` to inspect every road. A finite argument is a wave number, not normalized progress. Replace `scene.waves()` visibility checks with `scene.revealedAt(progress).test(pos)`.
 - Call `suspend()` while hidden and `close()` when discarding an owned surface. Pair `MapSurface.acquireScreen(...)` with `releaseScreen()` for a cached screen. Views share tiles and decoded terrain, each with its own camera.
 
 ## Vector overlays
@@ -53,5 +56,9 @@ Server workers read Anvil data. The server thread samples live chunks and resolv
 | Server read-ahead | 16 MiB shared |
 
 `TerrainProjection` and `TerrainTileStage` prepare authorized tiles on the worker. `TerrainAtlas` and `TerrainPageTable` manage GPU residency separately from disk, decoded RAM and network queues.
+
+The shared terrain atlas starts with two rows during GPU warmup. With the default 14 columns, each row uses about 14.4 MiB across four RGBA8 textures. Growth doubles the height up to the configured limit, preserving tile positions. The old and new textures coexist briefly during each resize. Disconnecting releases the atlas.
+
+Call `ClientMapManager.getInstance().tiles().setMaxRows(rows)` on world join before publishing tiles. Via Romana exposes this as **Max Terrain Atlas Rows** (2–14, default 14). Lower limits can select coarser terrain for a wide view.
 
 The `cartography` channel uses `map_manifest_v11_s2c`, `map_section_request_v2` and `map_section_v2`. Use matching client and server builds.

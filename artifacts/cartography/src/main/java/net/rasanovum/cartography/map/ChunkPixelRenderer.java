@@ -16,7 +16,7 @@ public class ChunkPixelRenderer {
 
     public static final int SURFACE_SCAN_DEPTH = 8;
     private static final MapColor.Brightness[] RELIEF_BRIGHTNESS = {
-        MapColor.Brightness.LOWEST, MapColor.Brightness.LOW, MapColor.Brightness.NORMAL, MapColor.Brightness.HIGH
+            MapColor.Brightness.LOWEST, MapColor.Brightness.LOW, MapColor.Brightness.NORMAL, MapColor.Brightness.HIGH
     };
 
     @FunctionalInterface
@@ -50,8 +50,7 @@ public class ChunkPixelRenderer {
     }
 
     private static final ThreadLocal<byte[]> WORLD_PIXEL_SCRATCH = ThreadLocal.withInitial(() -> new byte[TerrainSampleCodec.CHUNK_BYTES]);
-    private static final ThreadLocal<BlockPos.MutableBlockPos> MUTABLE_POS =
-            ThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
+    private static final ThreadLocal<BlockPos.MutableBlockPos> MUTABLE_POS = ThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
 
     public static byte[] renderWorldChunk(ServerLevel level, LevelChunk chunk, Heightmap.Types surfaceType) {
         ChunkPos pos = chunk.getPos();
@@ -90,7 +89,8 @@ public class ChunkPixelRenderer {
         int minY = WorldCompat.minBuildHeight(level);
         int maxY = WorldCompat.maxBuildHeight(level);
         LightProvider lightProvider = (x, y, z) -> y < minY || y >= maxY
-                ? 0 : blockLight.getLightValue(lightPos.set(minX + x, y, minZ + z));
+                ? 0
+                : blockLight.getLightValue(lightPos.set(minX + x, y, minZ + z));
 
         if (dimension.hasCeiling()) {
             var heights = CeilingColumnScanner.scan(provider, minY, maxY, dimension.logicalHeight());
@@ -114,21 +114,12 @@ public class ChunkPixelRenderer {
         return renderFromProvider(level, pos, provider, surfaceHeights, fluidHeights, floorHeights, lightProvider).clone();
     }
 
-    public static byte[] renderFromProvider(
-            ServerLevel level,
-            ChunkPos pos,
-            BlockProvider provider,
-            int[] surfaceHeights,
-            int[] fluidHeights,
-            int[] floorHeights,
-            LightProvider lightProvider) {
+    public static byte[] renderFromProvider(ServerLevel level, ChunkPos pos, BlockProvider provider, int[] surfaceHeights, int[] fluidHeights, int[] floorHeights, LightProvider lightProvider) {
         return renderFromProvider(RasterContext.of(level), pos, provider, surfaceHeights, fluidHeights,
                 floorHeights, lightProvider, (state, blockPos) -> state.getMapColor(level, blockPos));
     }
 
-    static byte[] renderFromProvider(RasterContext context, ChunkPos pos, BlockProvider provider,
-            int[] surfaceHeights, int[] fluidHeights, int[] floorHeights, LightProvider lightProvider,
-            ColorResolver colors) {
+    static byte[] renderFromProvider(RasterContext context, ChunkPos pos, BlockProvider provider, int[] surfaceHeights, int[] fluidHeights, int[] floorHeights, LightProvider lightProvider, ColorResolver colors) {
         byte[] pixels = WORLD_PIXEL_SCRATCH.get();
         Arrays.fill(pixels, TerrainSampleCodec.CHUNK_COLOR_BYTES, TerrainSampleCodec.CHUNK_BYTES, (byte) 0);
         int minY = context.minY();

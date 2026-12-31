@@ -23,6 +23,11 @@ public final class RecordStore {
         return column == null ? Optional.empty() : Optional.ofNullable(column.values.get(position));
     }
 
+    LongSet positions(RecordType<?> type) {
+        var column = columns.get(type);
+        return column == null ? LongSets.EMPTY_SET : column.values.keySet();
+    }
+
     private <T, K> Map<Object, LongSet> indexGroups(RecordType<T> type, RecordType.Index<T, K> index) {
         if (!type.indexes().contains(index)) throw new IllegalArgumentException("Index does not belong to " + type.id());
         Column<?> column = columns.get(type);
@@ -61,6 +66,10 @@ public final class RecordStore {
         values.forEach((pos, value) -> set(pos, type, value));
     }
 
+    void copyNode(long position, RecordStore target) {
+        for (Column<?> column : columns.values()) column.copyTo(position, target);
+    }
+
     void removeNode(long position) {
         columns.values().forEach(column -> column.set(position, null));
     }
@@ -69,6 +78,19 @@ public final class RecordStore {
         columns.forEach((type, column) -> {
             if (type.synced()) column.set(position, null);
         });
+    }
+
+    void replaceAll(RecordStore incoming) {
+        columns.clear();
+        columns.putAll(incoming.columns);
+    }
+
+    void validateMerge(RecordStore incoming, LongPredicate replacing) {
+        incoming.columns.values().forEach(column -> column.validateMerge(this, replacing));
+    }
+
+    void merge(RecordStore incoming) {
+        incoming.columns.values().forEach(column -> column.mergeInto(this));
     }
 
     void clear() {
@@ -113,6 +135,20 @@ public final class RecordStore {
                     }
                 }
             }
+        }
+
+        void validateMerge(RecordStore target, LongPredicate replacing) {
+            if (!indexes.isEmpty()) values.forEach((position, value) -> target.validate(position, type, value, replacing));
+        }
+
+        void copyTo(long position, RecordStore target) {
+            T value = values.get(position);
+            if (value != null) target.set(position, type, value);
+        }
+
+        void mergeInto(RecordStore target) {
+            Column<T> destination = target.column(type);
+            values.forEach((position, value) -> destination.set(position, value));
         }
 
         boolean set(long position, T value) {

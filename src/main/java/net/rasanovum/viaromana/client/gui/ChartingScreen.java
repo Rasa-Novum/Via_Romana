@@ -1,5 +1,7 @@
 package net.rasanovum.viaromana.client.gui;
 
+import static net.rasanovum.rosetta.client.gui.GuiCompat.setVisible;
+
 import net.rasanovum.rosetta.util.ClientCompat;
 
 import net.rasanovum.viaromana.path.PathNetwork;
@@ -87,9 +89,9 @@ public class ChartingScreen extends ParchmentScreen {
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    protected void drawScreen(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         renderBackgroundTexture(guiGraphics);
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        super.drawScreen(guiGraphics, mouseX, mouseY, partialTick);
 
         renderHeader(guiGraphics);
 
@@ -272,11 +274,13 @@ public class ChartingScreen extends ParchmentScreen {
     }
     
     private boolean withSealButtonsVisible(BooleanSupplier action) {
-        sealApproveButton.visible = sealCancelButton.visible = true;
+        setVisible(sealApproveButton, true);
+        setVisible(sealCancelButton, true);
         try {
             return action.getAsBoolean();
         } finally {
-            sealApproveButton.visible = sealCancelButton.visible = false;
+            setVisible(sealApproveButton, false);
+            setVisible(sealCancelButton, false);
         }
     }
 
@@ -321,19 +325,19 @@ public class ChartingScreen extends ParchmentScreen {
         boolean isTutorial = currentScreenState == ScreenState.TUTORIAL;
 
         for (AnimatedButton button : List.of(severPathButton, deleteBranchButton)) {
-            button.visible = !isTutorial;
+            setVisible(button, !isTutorial);
             button.setFrozen(isApproving);
             button.setDisabled(!isIdle || !isNearNode);
         }
-        chartStartButton.visible = isIdle || isApproving;
-        chartFinishButton.visible = isCharting || currentScreenState == ScreenState.PENDING;
-        sealApproveButton.visible = false;
-        sealCancelButton.visible = false;
-        cancelChartingButton.visible = isCharting;
-        exitTutorialButton.visible = isTutorial;
-        tutorialButton.visible = isIdle;
-        tutorialBackButton.visible = isTutorial && tutorialPage > 0;
-        tutorialNextButton.visible = isTutorial && tutorialPage < 7;
+        setVisible(chartStartButton, isIdle || isApproving);
+        setVisible(chartFinishButton, isCharting || currentScreenState == ScreenState.PENDING);
+        setVisible(sealApproveButton, false);
+        setVisible(sealCancelButton, false);
+        setVisible(cancelChartingButton, isCharting);
+        setVisible(exitTutorialButton, isTutorial);
+        setVisible(tutorialButton, isIdle);
+        setVisible(tutorialBackButton, isTutorial && tutorialPage > 0);
+        setVisible(tutorialNextButton, isTutorial && tutorialPage < 7);
         
         ChartingSession charting = ClientGraphContext.getInstance().getCharting();
         boolean hasNodes = charting.hasEnoughNodes();

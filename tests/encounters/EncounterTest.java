@@ -115,8 +115,7 @@ public final class EncounterTest {
     }
 
     static TravelContext context(ServerPlayer player, int... xs) {
-        List<Node> nodes =
-                Arrays.stream(xs).mapToObj(x -> new Node(new BlockPos(x, 0, 0))).toList();
+        List<Node> nodes = Arrays.stream(xs).mapToObj(x -> new Node(new BlockPos(x, 0, 0))).toList();
         return new TravelContext(
                 player,
                 player == null ? null : player.level(),
@@ -406,6 +405,10 @@ public final class EncounterTest {
                 route,
                 null);
         TravelCost quote = TravelCost.quote(context);
+        RoutePlan preview = RoutePlan.deferred(route.distance(), () -> {
+            throw new AssertionError("preview should only read the distance");
+        });
+        check(TravelCost.quote(f.player, preview).equals(quote), "local fare differs from server quote");
         check(quote.levels() == 5, "fare must follow route, not straight-line distance");
         ViaRomanaConfig.travel_cost = 100;
         TravelCost.Payment paid = quote.reserve(f.player);

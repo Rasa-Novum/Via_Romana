@@ -5,7 +5,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.rasanovum.cartography.util.PerformanceEvent;
 import net.rasanovum.rosetta.util.ClientCompat;
 import net.rasanovum.rosetta.util.RegistryCompat;
-import net.rasanovum.viaromana.ViaRomanaConfig;
 import net.rasanovum.viaromana.api.client.travel.DestinationPicker;
 import net.rasanovum.viaromana.api.client.travel.DestinationPickerContext;
 
@@ -22,9 +21,9 @@ public final class TeleportMapDestinationPicker implements DestinationPicker {
     public void open(DestinationPickerContext context) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return;
-        long openedAt = ViaRomanaConfig.logging_enum == ViaRomanaConfig.LoggingEnum.DEBUG ? System.nanoTime() : 0L;
+        MapOpenTiming opening = MapOpenTiming.start(context);
         try (PerformanceEvent event = PerformanceEvent.start("map.open")) {
-            ClientCompat.setScreen(minecraft, new TeleportMapScreen(context, openedAt));
+            ClientCompat.setScreen(minecraft, new TeleportMapScreen(context, opening));
         }
     }
 }

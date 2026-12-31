@@ -360,13 +360,13 @@ public final class GroupSystemTest {
         synced.clear();
         ViaRomanaPermissions.syncAll(server);
         require(synced.equals(List.of(Map.of(
-                        "via_romana.charting", false,
-                        "via_romana.path.edit", true,
-                        "via_romana.path.edit_any", false,
-                        "via_romana.link", false,
-                        "via_romana.teleport", true,
-                        "via_romana.group.create_root", true,
-                        "via_romana.group.admin", true))),
+                "via_romana.charting", false,
+                "via_romana.path.edit", true,
+                "via_romana.path.edit_any", false,
+                "via_romana.link", false,
+                "via_romana.teleport", true,
+                "via_romana.group.create_root", true,
+                "via_romana.group.admin", true))),
                 "sync must send resolved gameplay nodes via Rosetta Permissions");
         synced.clear();
     }
@@ -473,12 +473,12 @@ public final class GroupSystemTest {
         require(!GroupPermissions.canCreateRootLevel(client) && GroupPermissions.isOperator(client),
                 "client group permissions must use server capabilities");
         require(ViaRomanaPermissions.has(client, ViaRomanaPermissions.LINK)
-                        && !ViaRomanaPermissions.has(client, ViaRomanaPermissions.TELEPORT),
+                && !ViaRomanaPermissions.has(client, ViaRomanaPermissions.TELEPORT),
                 "client link and teleport permissions must use independent synced nodes");
         require(!ViaRomanaPermissions.has(client, ViaRomanaPermissions.PATHS_COMMAND),
                 "unsynced command nodes must use default levels");
         require(GroupPermissions.canCreateRootLevel(outsider)
-                        && ViaRomanaPermissions.has(outsider, ViaRomanaPermissions.TELEPORT),
+                && ViaRomanaPermissions.has(outsider, ViaRomanaPermissions.TELEPORT),
                 "server must ignore client cache");
         net.rasanovum.rosetta.permission.Permissions.applyClientSync(null);
         require(GroupPermissions.canCreateRootLevel(client) && !GroupPermissions.isOperator(client),
@@ -496,8 +496,7 @@ public final class GroupSystemTest {
             }
 
             @Override
-            public GroupApi.PermissionDecision check(
-                    ServerLevel l, ServerPlayer p, Action a, Group t, Group np) {
+            public GroupApi.PermissionDecision check(ServerLevel l, ServerPlayer p, Action a, Group t, Group np) {
                 if (p.getUUID().equals(blockedId)) {
                     return GroupApi.PermissionDecision.deny(Component.literal("Denied by faction"));
                 }

@@ -31,7 +31,7 @@ final class RegionMipPrototype {
         int fields = fraction(h.water(), h.known()) | fraction(a.water(), a.known()) << 8
                 | (int) Math.round(h.displayedLight() * 17) << 16
                 | fraction(h.observed(), h.known()) << 24;
-        return new int[]{ca, ch, fields};
+        return new int[]{ ca, ch, fields };
     }
     static final class Region {
         // 1024+256+64+16+4 cells, three words per cell.
@@ -78,22 +78,36 @@ final class RegionMipPrototype {
         final Map<TerrainHierarchy.BlockKey, byte[]> blocks = new HashMap<>();
         final Map<Key, Cell> roots = new HashMap<>();
         public byte[] load(TerrainHierarchy.BlockKey key) { return blocks.get(key); }
-        public void save(TerrainHierarchy.BlockKey key, byte[] block) { if (block == null) blocks.remove(key); else blocks.put(key, block); }
+        public void save(TerrainHierarchy.BlockKey key, byte[] block) {
+            if (block == null) blocks.remove(key);
+            else blocks.put(key, block);
+        }
         public Map<Key, Cell> regions() { return Map.copyOf(roots); }
-        public void saveRegion(Key key, Cell cell) { if (cell.equals(Cell.EMPTY)) roots.remove(key); else roots.put(key, cell); }
+        public void saveRegion(Key key, Cell cell) {
+            if (cell.equals(Cell.EMPTY)) roots.remove(key);
+            else roots.put(key, cell);
+        }
     }
     static final class MipStore implements RegionMipStoragePrototype.Store {
         final Map<Key, byte[]> local = new HashMap<>(), roots = new HashMap<>();
         public byte[] local(Key key) { return local.get(key); }
-        public void local(Key key, byte[] value) { if (value == null) local.remove(key); else local.put(key, value); }
+        public void local(Key key, byte[] value) {
+            if (value == null) local.remove(key);
+            else local.put(key, value);
+        }
         public Map<Key, byte[]> roots() { return Map.copyOf(roots); }
-        public void root(Key key, byte[] value) { if (value == null) roots.remove(key); else roots.put(key, value); }
+        public void root(Key key, byte[] value) {
+            if (value == null) roots.remove(key);
+            else roots.put(key, value);
+        }
     }
     static Cell chunk(Random random) {
         Cell result = Cell.EMPTY;
         for (int q = 0; q < 4; q++) {
             Sample a = random.nextInt(4) == 0 ? null : new Sample(random.nextInt(1 << 24), random.nextBoolean(), 0);
-            Sum h = random.nextInt(3) == 0 ? Sum.sample(new Sample(random.nextInt(1 << 24), random.nextBoolean(), random.nextInt(16)), 64, true) : Sum.EMPTY;
+            Sum h = random.nextInt(3) == 0
+                    ? Sum.sample(new Sample(random.nextInt(1 << 24), random.nextBoolean(), random.nextInt(16)), 64, true)
+                    : Sum.EMPTY;
             result = result.plus(Cell.resolve(a, h));
         }
         return result;
@@ -116,10 +130,11 @@ final class RegionMipPrototype {
             projected.clear();
             permitted.clear();
             permitted.putAll(versions);
-            for (var entry : versions.entrySet()) if (cached.containsKey(entry.getKey()) && entry.getValue().equals(cacheRevision.get(entry.getKey()))) {
-                projected.put(entry.getKey(), entry.getValue());
-                tree.set(entry.getKey(), cached.get(entry.getKey()).root);
-            }
+            for (var entry : versions.entrySet())
+                if (cached.containsKey(entry.getKey()) && entry.getValue().equals(cacheRevision.get(entry.getKey()))) {
+                    projected.put(entry.getKey(), entry.getValue());
+                    tree.set(entry.getKey(), cached.get(entry.getKey()).root);
+                }
         }
         final Map<Key, Long> cacheRevision = new HashMap<>();
         void update(Key key, long revision) { permitted.put(key, revision); }
@@ -159,7 +174,8 @@ final class RegionMipPrototype {
             for (int level = 4; level <= 8; level++) {
                 int edge = 1 << (9 - level);
                 for (int z = 0; z < edge; z++) for (int x = 0; x < edge; x++) {
-                    for (int plane = 0; plane < 3; plane++) require(mipStorage.word(key, level, x, z, plane) == region.word(level, x, z, plane), "reopen display");
+                    for (int plane = 0; plane < 3; plane++)
+                        require(mipStorage.word(key, level, x, z, plane) == region.word(level, x, z, plane), "reopen display");
                     if (level == 4) {
                         int i = z * edge + x;
                         require(mipStorage.feather(key, x, z) == (region.feather[i] & 255), "reopen feather");
@@ -201,7 +217,8 @@ final class RegionMipPrototype {
                     if (level == 4) {
                         int i = z * edge + x;
                         require((region.feather[i] & 255) == fraction(c.resolved().observed(), 256), "feather");
-                        require(region.complete.get(i) == (c.resolved().known() > 0 && c.resolved().observed() == c.resolved().known()), "complete");
+                        require(region.complete.get(i) == (c.resolved().known() > 0 && c.resolved().observed() == c.resolved().known()),
+                                "complete");
                     }
                     checked++;
                 }
@@ -213,17 +230,28 @@ final class RegionMipPrototype {
             final int l = level;
             int edge = 1 << (9 - l);
             for (int trial = 0; trial < 3; trial++) {
-                long oldTime = time(() -> { try {
-                    for (int repeat = 0; repeat < 100; repeat++) for (var e : regions.entrySet())
-                        for (int z = 0; z < edge; z++) for (int x = 0; x < edge; x++)
-                            sums[0] += hierarchy.get(new Key(e.getKey().x() * edge + x, e.getKey().z() * edge + z, l)).resolved().known();
-                } catch (Exception ex) { throw new RuntimeException(ex); } });
-                long newTime = time(() -> {
-                    for (int repeat = 0; repeat < 100; repeat++) for (Region region : regions.values())
-                        for (int z = 0; z < edge; z++) for (int x = 0; x < edge; x++)
-                            sums[1] += l == 9 ? region.root.resolved().known() : region.word(l, x, z, 1);
+                long oldTime = time(() -> {
+                    try {
+                        for (int repeat = 0; repeat < 100; repeat++)
+                            for (var e : regions.entrySet())
+                                for (int z = 0; z < edge; z++)
+                                    for (int x = 0; x < edge; x++)
+                                        sums[0] += hierarchy.get(new Key(e.getKey().x() * edge + x, e.getKey().z() * edge + z, l))
+                                                .resolved().known();
+                    } catch (Exception ex) {
+                        throw new RuntimeException(ex);
+                    }
                 });
-                if (trial == 2) System.out.printf("L%d current=%.3fms packed=%.3fms (%d cell reads each)%n", l, oldTime / 1e6, newTime / 1e6, 100 * regions.size() * edge * edge);
+                long newTime = time(() -> {
+                    for (int repeat = 0; repeat < 100; repeat++)
+                        for (Region region : regions.values())
+                            for (int z = 0; z < edge; z++)
+                                for (int x = 0; x < edge; x++)
+                                    sums[1] += l == 9 ? region.root.resolved().known() : region.word(l, x, z, 1);
+                });
+                if (trial == 2)
+                    System.out.printf("L%d current=%.3fms packed=%.3fms (%d cell reads each)%n", l, oldTime / 1e6, newTime / 1e6,
+                            100 * regions.size() * edge * edge);
             }
         }
         // Read equivalent square grid through the actual batched hierarchy API.
@@ -233,13 +261,17 @@ final class RegionMipPrototype {
             int width = edge * 2;
             Cell[] grid = new Cell[width * width];
             long[] querySums = new long[2];
-            long current = time(() -> { try {
-                for (int repeat = 0; repeat < 100; repeat++) {
-                    Arrays.fill(grid, null);
-                    hierarchy.readGrid(-edge, -edge, width, width, queryLevel, grid, () -> true);
-                    for (Cell cell : grid) if (cell != null) querySums[0] += display(cell, queryLevel)[1];
+            long current = time(() -> {
+                try {
+                    for (int repeat = 0; repeat < 100; repeat++) {
+                        Arrays.fill(grid, null);
+                        hierarchy.readGrid(-edge, -edge, width, width, queryLevel, grid, () -> true);
+                        for (Cell cell : grid) if (cell != null) querySums[0] += display(cell, queryLevel)[1];
+                    }
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
                 }
-            } catch (Exception ex) { throw new RuntimeException(ex); } });
+            });
             long packed = time(() -> {
                 for (int repeat = 0; repeat < 100; repeat++) for (Region region : regions.values()) {
                     if (queryLevel == 9) querySums[1] += display(region.root, queryLevel)[1];
@@ -247,7 +279,8 @@ final class RegionMipPrototype {
                 }
             });
             require(querySums[0] == querySums[1], "grid display checksum");
-            System.out.printf("L%d grid+resolved-color current=%.3fms packed=%.3fms (%d cells each)%n", level, current / 1e6, packed / 1e6, 100 * width * width);
+            System.out.printf("L%d grid+resolved-color current=%.3fms packed=%.3fms (%d cells each)%n", level, current / 1e6, packed / 1e6,
+                    100 * width * width);
         }
         // Synthetic cache only models byte-bounded decoded mip entries; backing bytes share one template.
         Region template = regions.values().iterator().next();
@@ -264,7 +297,8 @@ final class RegionMipPrototype {
         long decodeStart = System.nanoTime();
         for (int i = 0; i < 100; i++) require(Arrays.equals(packedBytes, TerrainSectionCodec.decode(encoded, packedBytes.length)), "codec");
         long decodeTime = System.nanoTime() - decodeStart;
-        System.out.printf("100 synthetic packed records codec raw=%d compressed=%d encode=%.3fms decode=%.3fms (no roots or disk)%n", packedBytes.length, encoded.length, encodeTime / 1e6, decodeTime / 1e6);
+        System.out.printf("100 synthetic packed records codec raw=%d compressed=%d encode=%.3fms decode=%.3fms (no roots or disk)%n",
+                packedBytes.length, encoded.length, encodeTime / 1e6, decodeTime / 1e6);
         int budget = template.bytes() * 64;
         var lru = new LinkedHashMap<Integer, byte[]>(128, .75f, true);
         long sparseTime = time(() -> {
@@ -294,7 +328,8 @@ final class RegionMipPrototype {
             rebuildNanos += System.nanoTime() - start;
             require(rebuilt.root.equals(updateHierarchy.get(new Key(0, 0, 9))), "single-chunk update root");
         }
-        System.out.printf("100 one-chunk updates incremental=%.3fms full-region-mips=%.3fms (no encoding or disk)%n", incrementalNanos / 1e6, rebuildNanos / 1e6);
+        System.out.printf("100 one-chunk updates incremental=%.3fms full-region-mips=%.3fms (no encoding or disk)%n",
+                incrementalNanos / 1e6, rebuildNanos / 1e6);
         var sparse = new TerrainPyramid.Pyramid(9, TerrainPyramid.MAX_LEVEL);
         long insertTime = time(() -> {
             for (int i = 0; i < 10000; i++) {
@@ -304,9 +339,13 @@ final class RegionMipPrototype {
             }
         });
         int[] visited = new int[1];
-        long visitTime = time(() -> sparse.visit(new Bounds(-3_000_000, -3_000_000, 3_000_000, 3_000_000), 9, (key, value) -> visited[0]++));
+        long visitTime = time(
+                () -> sparse.visit(new Bounds(-3_000_000, -3_000_000, 3_000_000, 3_000_000), 9, (key, value) -> visited[0]++));
         require(visited[0] == 10000, "sparse visit");
-        System.out.printf("10000 sparse root inserts=%.3fms upper tree nodes=%d full sparse visit=%.3fms visited=%d%n", insertTime / 1e6, sparse.size(), visitTime / 1e6, visited[0]);
-        System.out.printf("parity=%d cells signed 4 regions, packed=%d bytes/region, synthetic 10000 sparse cache admissions=%.3fms resident=%d budget=%d checksum=%d/%d%n", checked, template.bytes(), sparseTime / 1e6, lru.size() * template.bytes(), budget, sums[0], sums[1]);
+        System.out.printf("10000 sparse root inserts=%.3fms upper tree nodes=%d full sparse visit=%.3fms visited=%d%n", insertTime / 1e6,
+                sparse.size(), visitTime / 1e6, visited[0]);
+        System.out.printf(
+                "parity=%d cells signed 4 regions, packed=%d bytes/region, synthetic 10000 sparse cache admissions=%.3fms resident=%d budget=%d checksum=%d/%d%n",
+                checked, template.bytes(), sparseTime / 1e6, lru.size() * template.bytes(), budget, sums[0], sums[1]);
     }
 }

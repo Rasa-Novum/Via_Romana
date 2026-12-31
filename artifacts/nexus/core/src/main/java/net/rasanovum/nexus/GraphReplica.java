@@ -1,12 +1,13 @@
 package net.rasanovum.nexus;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 
 public final class GraphReplica<N extends NetworkNode> {
     public enum Mode {
-        SNAPSHOT,
-        DELTA,
-        METADATA
+        SNAPSHOT, DELTA, METADATA
     }
 
     public record Part<N extends NetworkNode>(
@@ -26,6 +27,7 @@ public final class GraphReplica<N extends NetworkNode> {
     private final Map<UUID, List<GraphSnapshot.Entry<N>>> pending = new LinkedHashMap<>();
     private final Set<UUID> deleted = new HashSet<>();
     private boolean ready;
+    private long generation;
 
     public GraphReplica(NetworkGraph<N> graph) {
         this.graph = graph;
@@ -34,6 +36,16 @@ public final class GraphReplica<N extends NetworkNode> {
     public boolean ready() { return ready; }
 
     public Optional<GraphChange> accept(Part<N> part) {
+        try {
+            return accept(part, Runnable::run, Runnable::run).join();
+        } catch (CompletionException error) {
+            if (error.getCause() instanceof RuntimeException cause) throw cause;
+            throw error;
+        }
+    }
+
+    /** Submit parts in order, waiting for publication before starting the next transaction. */
+    public CompletableFuture<Optional<GraphChange>> accept(Part<N> part, Executor worker, Executor owner) {
         boolean pendingPart = false;
         try {
             if (!ready && part.mode() != Mode.SNAPSHOT) {
@@ -56,24 +68,40 @@ public final class GraphReplica<N extends NetworkNode> {
             deleted.addAll(part.deleted());
             if (++expected < count) {
                 pendingPart = true;
-                return Optional.empty();
+                return CompletableFuture.completedFuture(Optional.empty());
             }
             List<GraphSnapshot<N>> snapshots = new ArrayList<>();
             pending.forEach((id, entries) -> snapshots.add(new GraphSnapshot<>(id, entries)));
-            if (mode == Mode.METADATA && !deleted.isEmpty()) {
-                throw new IllegalArgumentException("Metadata cannot delete components");
+            if (mode == Mode.METADATA) {
+                if (!deleted.isEmpty()) throw new IllegalArgumentException("Metadata cannot delete components");
+                return CompletableFuture.completedFuture(Optional.of(graph.applyMetadata(snapshots)));
             }
-            GraphChange change = mode == Mode.METADATA
-                    ? graph.applyMetadata(snapshots)
-                    : graph.apply(mode == Mode.SNAPSHOT, deleted, snapshots);
-            ready = true;
-            return Optional.of(change);
+            boolean replace = mode == Mode.SNAPSHOT;
+            if (snapshots.stream().mapToLong(s -> s.nodes().size()).sum() < 1024) {
+                return CompletableFuture.completedFuture(published(graph.apply(replace, deleted, snapshots)));
+            }
+            long session = generation;
+            var definition = graph.definition();
+            var removed = Set.copyOf(deleted);
+            return CompletableFuture.supplyAsync(() -> NetworkGraph.prepare(definition, snapshots), worker)
+                    .handleAsync((next, error) -> {
+                        // Failures must also resume the packet queue on the owner.
+                        if (session != generation) return Optional.empty();
+                        if (error != null) throw new CompletionException(error);
+                        return published(graph.install(replace, removed, snapshots, next));
+                    }, owner);
         } finally {
             if (!pendingPart) resetPending();
         }
     }
 
+    private Optional<GraphChange> published(GraphChange change) {
+        ready = true;
+        return Optional.of(change);
+    }
+
     public void clear() {
+        generation++;
         resetPending();
         ready = false;
         graph.clear();
@@ -88,8 +116,7 @@ public final class GraphReplica<N extends NetworkNode> {
         deleted.clear();
     }
 
-    public static <N extends NetworkNode> List<Part<N>> split(
-            Mode mode, List<GraphSnapshot<N>> snapshots, List<UUID> deleted, int maximumNodes) {
+    public static <N extends NetworkNode> List<Part<N>> split(Mode mode, List<GraphSnapshot<N>> snapshots, List<UUID> deleted, int maximumNodes) {
         if (maximumNodes < 1) throw new IllegalArgumentException("Invalid node budget");
         List<List<GraphSnapshot<N>>> chunks = new ArrayList<>();
         List<GraphSnapshot<N>> current = new ArrayList<>();

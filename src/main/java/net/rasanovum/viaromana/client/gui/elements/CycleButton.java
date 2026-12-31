@@ -22,8 +22,7 @@ public class CycleButton<T> extends CompatAbstractButton {
     private final Font font;
     private boolean selected;
 
-    public CycleButton(Font font, int x, int y, int width, int height,
-                       T value, Component label, Consumer<T> onSelect, Component tooltip) {
+    public CycleButton(Font font, int x, int y, int width, int height, T value, Component label, Consumer<T> onSelect, Component tooltip) {
         super(x, y, width, height, Component.empty());
         this.font = font;
         this.value = value;
@@ -49,7 +48,7 @@ public class CycleButton<T> extends CompatAbstractButton {
         int checkboxSize = 8;
         int checkboxX = this.getX() + 6;
         int checkboxY = this.getY() - 1 + (this.height - checkboxSize) / 2;
-        
+
         GuiCompat.renderOutline(guiGraphics, checkboxX, checkboxY, checkboxSize, checkboxSize, GuiConstants.BORDER_COLOR_PRIMARY);
         int iconSize = 16;
         int iconX = checkboxX - 3;

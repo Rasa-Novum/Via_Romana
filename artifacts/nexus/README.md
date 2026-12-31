@@ -2,7 +2,7 @@
 
 A level-scoped graph with typed records, routes and optional client replication. Via Romana bundles the matching target and Rosetta.
 
-`net.rasanovum.nexus:nexus-<target>:0.1.0` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishNexusMavenArtifacts` / `:nexus:<target>:publishToMavenLocal`
+`net.rasanovum.nexus:nexus-<target>:0.1.1` · `https://raw.githubusercontent.com/Rasa-Novum/Via_Romana/maven/` · `publishNexusMavenArtifacts` / `:nexus:<target>:publishToMavenLocal`
 
 ## Register a graph
 
@@ -44,14 +44,15 @@ var members = graph.records().indexed(signs, districtIndex, districtId);
 Use `setRecords(type, replacements)` for one validated batch. A null value removes a record. Writes update indexes, persistence and replication automatically. Merges and splits can change component IDs, so invalidate derived views using `GraphChange`.
 
 - `findPath` uses Euclidean A* by default. Supply `EdgeCost` for directed or weighted routes. A custom heuristic must be admissible.
-- `shortestPaths` shares `costTo` and `pathTo` results until the graph changes. `reconstructComponents` requires symmetric adjacency.
+- `shortestPaths` follows two-connection stretches straight through and queues forks. It keeps `costTo` and `pathTo` for every reachable node, including stops along a stretch, until the graph changes. `reconstructComponents` requires symmetric adjacency.
+- `graph.adjacency(component)` returns caller-owned arrays. For node `i`, read `neighbors()` from `offsets()[i]` up to but excluding `offsets()[i + 1]`. Each index refers to the same component's immutable `nodes()` list. Capture both on the owning thread before handing them to a worker. Keep packed positions for long-lived references because edits can reorder indices and a live node retains its connected neighbors.
 - `ComponentStates` tracks transient state across component changes without saving or syncing it. `MinecraftNetwork.serverOnly` disables replication for a persistent graph.
 
 ## Replication and edits
 
-Access `paths.get(level)` on the owning game thread. Only detached snapshots with immutable values can cross to workers.
+Access `paths.get(level)` on the owning game thread. Large topology updates are validated and built on a worker before publication. Keep snapshot values immutable. Node `detached()`, record support predicates and index key functions must be safe to call off-thread and independent of world state.
 
-1. `paths.client()` returns immediately. Use `paths.whenReady()` on the client thread to wait for the first complete snapshot and its listeners. An empty graph counts as ready.
+1. `paths.client()` returns immediately. Use `paths.whenReady()` on the client thread to wait for the first complete snapshot and its listeners. An empty graph counts as ready. For input that needs the latest received transaction, `paths.deferUntilPublished(action)` returns true if it queued the action. Run it inline if the method returns false. A failed update marks the graph unready until a fresh snapshot arrives.
 2. A level change cancels pending waits and starts a new session. The replica ignores old packets, including on return to the same dimension. Recheck node existence after waiting.
 3. Use `paths.onClientChange(...)` and `paths.revision()` to invalidate caches. A multipart batch stays private until every part validates.
 
