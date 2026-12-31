@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>net.rasanovum.nexus</groupId>
+  <artifactId>nexus-26.4-neoforge</artifactId>
+  <version>0.1.1</version>
+  <name>Nexus (26.4-neoforge)</name>
+  <description>Shared spatial networks, attached records, replication and navigation.</description>
+  <url>https://github.com/Rasa-Novum/Via_Romana</url>
+  <licenses>
+    <license>
+      <name>RSL-1.0</name>
+      <url>https://github.com/Rasa-Novum/Via_Romana/blob/main/LICENSE.md</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <name>Rasa Novum</name>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/Rasa-Novum/Via_Romana.git</connection>
+    <developerConnection>scm:git:ssh://github.com/Rasa-Novum/Via_Romana.git</developerConnection>
+    <url>https://github.com/Rasa-Novum/Via_Romana</url>
+  </scm>
+  <dependencies>
+    <dependency>
+      <groupId>net.rasanovum.rosetta</groupId>
+      <artifactId>rosetta-26.4-neoforge</artifactId>
+      <version>0.2.6</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>net.rasanovum.rosetta</groupId>
+      <artifactId>rosetta-networking-26.4-neoforge</artifactId>
+      <version>0.2.6</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>net.rasanovum.rosetta</groupId>
+      <artifactId>rosetta-attachments-26.4-neoforge</artifactId>
+      <version>0.2.6</version>
+      <scope>compile</scope>
+    </dependency>
+  </dependencies>
+</project>
